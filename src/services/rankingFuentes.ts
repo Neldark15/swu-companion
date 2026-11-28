@@ -45,7 +45,12 @@ export const NOMBRE_FUENTE: Record<Fuente, string> = {
   todo: 'Todo', torneo: 'Torneos', amistosa: 'Amistosas',
 }
 
-/** La leyenda que se enseña al lado de la tabla. Una línea, o no se lee. */
+/** Puntos del ranking por los resultados de las rondas. */
+export function puntosPorPartidasDeTorneo(victorias: number, empates: number): number {
+  return 3 * victorias + empates
+}
+
+/** La leyenda que se enseña al lado de la tabla. */
 export const REGLA_PUNTOS = '3 por victoria en torneo · 1 por empate · 1 por victoria en amistosa'
 
 /** La misma leyenda, según lo que se esté mirando. */

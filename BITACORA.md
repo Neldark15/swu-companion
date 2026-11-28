@@ -12,6 +12,16 @@ Registro compartido entre Claude y ChatGPT. **La entrada más nueva va arriba.**
 
 ---
 
+## 2026-11-28 · ChatGPT · Archivo y ranking de torneos caseros
+
+El listado casero ordena los torneos por su fecha después de leer IndexedDB. Las versiones anteriores intentaban consultar un índice inexistente y podían quedarse cargando. En **Torneos → Archivo**, el organizador puede abrir la clasificación guardada en su dispositivo. Las personas con cuenta pueden consultar sus propios comprobantes en **Mis resultados guardados**.
+
+La migración `supabase/migrations/publicar-torneo-casero.sql` habilita la publicación por un operador. Guarda los pareos y la clasificación en las tablas que alimentan el ranking. Un mismo envío puede reintentarse sin repetir puntos ni premios. Los resultados individuales históricos sirven para consultar la participación. Para reconstruir el torneo completo hace falta el acta.
+
+Verificación con `npx tsx scripts/torneos-caseros-archivo.test.mts`, `npm run ranking-fuentes` y `scripts/publicar-torneo-casero.test.sql` en PostgreSQL. Detalles en CLAUDE §5z.
+
+---
+
 ## 2026-11-20 · ChatGPT · Galería Kyber e inspección de cartas en Sobredosis
 
 **Qué cambió:** El Taller abre con nueve modelos 3D y once piezas incluidas. Elegir un modelo lo pasa a «Mi sable» y «Forjar mi sable» confirma el guardado. En Sobredosis, tocar una carta en el resumen abre el visor de ambas caras. El sobre usa una envoltura de foil con textura fotográfica, que se rasga por el cierre superior.

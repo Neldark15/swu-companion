@@ -66,7 +66,9 @@ import {
 import { DeclararMazo } from '../events/DeclararMazo'
 import { LogoTorneo } from './LogoTorneo'
 import { etiquetaTipo } from '../../services/tipoTorneo'
-import { db } from '../../services/db'
+import { caserosDelArchivo } from '../../services/torneosCaserosLocales'
+import { useTorneosCaseros } from '../../hooks/useTorneosCaseros'
+import { MisResultadosTorneo } from './MisResultadosTorneo'
 import { useAuth } from '../../hooks/useAuth'
 
 type Pestana = 'proximos' | 'archivo' | 'organizar'
@@ -99,8 +101,7 @@ export function TorneosPage() {
   const [enCurso, setEnCurso] = useState<OfficialEvent[] | null>(null)
   const [falloCurso, setFalloCurso] = useState<string | null>(null)
   const [recarga, setRecarga] = useState(0)
-  /** Cuántos torneos caseros hay EN ESTE APARATO. Dexie, no la nube. */
-  const [caseros, setCaseros] = useState(0)
+  const caseros = useTorneosCaseros()
   /** El logo por defecto de cada formato, para los torneos sin uno propio. */
   const [logos, setLogos] = useState<Map<string, string>>(new Map())
 
@@ -128,10 +129,6 @@ export function TorneosPage() {
     })()
     return () => { vivo = false }
   }, [recarga, supabaseUser?.id, isAdmin])
-
-  useEffect(() => {
-    db.tournaments.count().then(setCaseros).catch(() => {})
-  }, [])
 
   useEffect(() => {
     let vivo = true
@@ -180,13 +177,16 @@ export function TorneosPage() {
       {pestana === 'proximos' && (
         <Proximos
           eventos={enCurso} fallo={falloCurso} onReintentar={recargarTodo}
-          userId={supabaseUser?.id} esAdmin={isAdmin} caseros={caseros} logos={logos}
+          userId={supabaseUser?.id} esAdmin={isAdmin} caseros={caseros.torneos?.length ?? 0} logos={logos}
           onCambio={recargarTodo} navigate={navigate}
         />
       )}
 
       {pestana === 'archivo' && (
-        <Archivo torneos={torneos} fallo={falloArchivo} onReintentar={recargarTodo} />
+        <>
+          <Archivo torneos={torneos} fallo={falloArchivo} caseros={caseros} onReintentar={recargarTodo} />
+          <MisResultadosTorneo />
+        </>
       )}
 
       {pestana === 'organizar' && isAdmin && (
@@ -454,14 +454,46 @@ function TarjetaEvento({ evento, userId, esAdmin, logo, onCambio }: {
 }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   ARCHIVO — lo que ya se jugó. Público, y no se le tocó la consulta.
+   ARCHIVO — lo que ya se jugó en el dispositivo y en torneos publicados.
    ══════════════════════════════════════════════════════════════════════════ */
 
-function Archivo({ torneos, fallo, onReintentar }: {
-  torneos: TorneoResumen[] | null; fallo: string | null; onReintentar: () => void
+function Archivo({ torneos, fallo, caseros, onReintentar }: {
+  torneos: TorneoResumen[] | null
+  fallo: string | null
+  caseros: ReturnType<typeof useTorneosCaseros>
+  onReintentar: () => void
 }) {
+  const locales = caserosDelArchivo(caseros.torneos ?? [], torneos ?? [])
   return (
     <>
+      {caseros.fallo && (
+        <div role="alert" className="rounded-xl bg-swu-surface p-3 text-sm text-swu-muted">
+          <p>No se pudieron leer los torneos de este dispositivo.</p>
+          <Button variant="secondary" onClick={caseros.reintentar}>Reintentar lectura local</Button>
+        </div>
+      )}
+      {locales.length > 0 && (
+        <section aria-labelledby="torneos-locales" className="space-y-2">
+          <h3 id="torneos-locales" className="text-sm font-bold text-swu-text">En este dispositivo</h3>
+          <ul className="space-y-2">
+            {locales.map(t => (
+              <li key={t.id}>
+                <Link to={`/events/tournament/${encodeURIComponent(t.id)}`}
+                  className="flex min-h-14 items-center justify-between gap-2 rounded-2xl border border-swu-border bg-swu-surface p-4">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-swu-text">{t.name}</p>
+                    <p className="mt-1 text-xs text-swu-muted">
+                      {fechaConDiaLarga(t.createdAt)} · {t.players.length} jugadores
+                    </p>
+                  </div>
+                  <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-swu-muted" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <h3 className="text-sm font-bold text-swu-text">Torneos públicos</h3>
       {torneos === null && (
         <div className="space-y-2">
           {[0, 1].map(i => <div key={i} className="h-24 animate-pulse rounded-2xl bg-swu-surface" />)}
@@ -480,8 +512,8 @@ function Archivo({ torneos, fallo, onReintentar }: {
       {torneos !== null && !fallo && torneos.length === 0 && (
         <EmptyState
           icon={<Trophy size={26} />}
-          title="Todavía no hay torneos en el archivo"
-          hint="Cuando se cierre un torneo, queda acá con su clasificación y todas sus partidas."
+          title="Todavía no hay torneos públicos archivados"
+          hint="Acá aparecen los torneos publicados con su clasificación."
         />
       )}
 
@@ -505,6 +537,7 @@ function Archivo({ torneos, fallo, onReintentar }: {
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-swu-muted">
                       <span className="inline-flex items-center gap-1"><CalendarDays size={12} />{fechaConDiaLarga(t.fecha)}</span>
                       <span className="inline-flex items-center gap-1"><Users size={12} />{t.jugadores} jugadores</span>
+                      {t.fuente === 'casero' && <span>Torneo casero</span>}
                       {t.tipo && <span className="inline-flex items-center gap-1"><Trophy size={12} />{etiquetaTipo(t.tipo)}</span>}
                     </div>
                     {t.campeon && (

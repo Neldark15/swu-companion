@@ -87,6 +87,8 @@ Lo que NO se publica solo: las migraciones SQL (`supabase/migrations/`) se aplic
 - La sección «Estructura de carpetas» del CLAUDE.md está desactualizada (menciona `public/export/` y `features/melee/`, que no existen); el resto del archivo sí está al día.
 
 ## 9. Protocolo de colaboración
+
+Para revisar un casero ausente del archivo, consultar el torneo en IndexedDB del anfitrión y los comprobantes de la cuenta en `tournament_results`. La clasificación pública y el ranking de torneos comparten `tournament_standings`. La publicación desde el acta completa está descrita en CLAUDE §5z.
 - `git pull` antes de empezar; commits chicos; prefijo `[claude]` o `[chatgpt]` en el mensaje.
 - Cambios grandes o riesgosos: rama `feature/...` + PR (Vercel genera preview). Cambios chicos y seguros: directo a la rama principal.
 - Un archivo grande, una IA a la vez. Coordinar por área (`App.tsx`, `CLAUDE.md`, `sw.ts`, `useAuth.ts` y las migraciones son los que más chocan).

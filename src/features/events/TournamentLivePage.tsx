@@ -6,6 +6,8 @@ import {
 } from 'lucide-react'
 import { Badge } from '../../components/ui/Badge'
 import { EventShareSheet } from './EventShareSheet'
+import { ArchivoTorneoCasero } from './ArchivoTorneoCasero'
+import { useAuth } from '../../hooks/useAuth'
 import { db } from '../../services/db'
 import {
   generatePairings,
@@ -27,9 +29,18 @@ type TabKey = 'pairings' | 'standings' | 'bracket'
 
 export function TournamentLivePage() {
   const { id } = useParams<{ id: string }>()
+  const perfil = useAuth(s => s.currentProfileId)
+  const usuario = useAuth(s => s.supabaseUser?.id)
+  return <TorneoEnEsteDispositivo key={JSON.stringify([id, perfil, usuario])} id={id} perfil={perfil} usuario={usuario} />
+}
+
+function TorneoEnEsteDispositivo({ id, perfil, usuario }: {
+  id?: string; perfil: string | null; usuario?: string
+}) {
   const navigate = useNavigate()
   const [tournament, setTournament] = useState<Tournament | null>(null)
   const [loading, setLoading] = useState(true)
+  const [falloLectura, setFalloLectura] = useState(false)
   const [tab, setTab] = useState<TabKey>('pairings')
   const [resultModal, setResultModal] = useState<{
     roundIdx: number
@@ -41,13 +52,23 @@ export function TournamentLivePage() {
   const [syncingXp, setSyncingXp] = useState(false)
 
   const isElimination = tournament?.tournamentType === 'elimination'
+  const marcadorEmpatado = modalScore[0] === modalScore[1]
+  const faltaGanador = isElimination && marcadorEmpatado
 
   const loadTournament = useCallback(async () => {
-    if (!id) return
-    const t = await db.tournaments.get(id)
-    if (t) setTournament(t)
-    setLoading(false)
-  }, [id])
+    try {
+      const t = id ? await db.tournaments.get(id) : undefined
+      if (t && (!t.profileId || t.profileId === perfil)) {
+        setTournament(t)
+        if (t.status === 'finished') setTab('standings')
+      }
+      setFalloLectura(false)
+    } catch {
+      setFalloLectura(true)
+    } finally {
+      setLoading(false)
+    }
+  }, [id, perfil])
 
   useEffect(() => {
     // Envuelto en una función asíncrona a propósito: llamarlo en seco desde
@@ -122,19 +143,21 @@ export function TournamentLivePage() {
 
     // Convert to TournamentPairing format + auto-resolve byes
     let updatedPlayers = [...tournament.players]
-    const tournamentPairings: TournamentPairing[] = pairings.map((p) => {
+    const tournamentPairings: TournamentPairing[] = []
+    for (const p of pairings) {
+      const player1Id = p.player1Id ?? p.player2Id
+      if (!player1Id) continue
       const tp: TournamentPairing = {
-        player1Id: p.player1Id || '',
-        player2Id: p.player2Id,
+        player1Id,
+        player2Id: p.isBye ? null : p.player2Id,
         result: null,
       }
-      if (p.isBye && p.player1Id) {
-        // Auto-win for player with bye
-        updatedPlayers = applyResult(updatedPlayers, tp, p.player1Id, [2, 0])
-        tp.result = { winnerId: p.player1Id, score: [2, 0] }
+      if (p.isBye) {
+        updatedPlayers = applyResult(updatedPlayers, tp, player1Id, [2, 0])
+        tp.result = { winnerId: player1Id, score: [2, 0] }
       }
-      return tp
-    })
+      tournamentPairings.push(tp)
+    }
 
     const newRound = {
       number: tournament.rounds.length + 1,
@@ -201,7 +224,7 @@ export function TournamentLivePage() {
   }
 
   const submitResult = async () => {
-    if (!tournament || !resultModal) return
+    if (!tournament || !resultModal || faltaGanador) return
 
     const { roundIdx, pairingIdx, pairing } = resultModal
     const [s1, s2] = modalScore
@@ -237,6 +260,7 @@ export function TournamentLivePage() {
 
     setSyncingXp(true)
     await saveTournament({ ...tournament, status: 'finished' })
+    setTab('standings')
 
     // Award tournament finish XP to all linked players
     if (isSupabaseReady()) {
@@ -282,7 +306,8 @@ export function TournamentLivePage() {
     return (
       <div className="p-4 text-center">
         <AlertCircle size={32} className="mx-auto text-swu-red-texto mb-2" />
-        <p className="text-swu-text font-bold">Torneo no encontrado</p>
+        <p className="text-swu-text font-bold">{falloLectura ? 'No se pudo leer el torneo en este dispositivo.' : 'Torneo no encontrado'}</p>
+        {falloLectura && <button type="button" className="block mx-auto min-h-11 text-swu-accent-texto" onClick={() => void loadTournament()}>Reintentar</button>}
         <button onClick={() => navigate('/events')} className="mt-3 text-sm text-swu-accent-texto">
           Volver a Eventos
         </button>
@@ -365,6 +390,9 @@ export function TournamentLivePage() {
           )}
         </div>
       </div>
+
+      {isFinished && <ArchivoTorneoCasero usuario={usuario} torneo={tournament}
+        alPublicar={codigo => setTournament(t => t ? { ...t, codigoArchivo: codigo } : t)} />}
 
       {/* Tabs */}
       <div className="flex bg-swu-surface rounded-xl border border-swu-border overflow-hidden">
@@ -503,13 +531,16 @@ export function TournamentLivePage() {
       {/* Standings Tab */}
       {tab === 'standings' && (
         <div className="space-y-1">
+          <p className="pb-2 text-xs leading-relaxed text-swu-muted">
+            Cada victoria o pase libre suma 3 puntos. {isElimination ? 'Una derrota suma 0.' : 'Un empate suma 1 y una derrota suma 0.'} El bono por puesto se contabiliza aparte.
+          </p>
           {/* Header row */}
           <div className="grid grid-cols-[2rem_1fr_3rem_3rem_3rem] gap-1 px-3 py-2 text-[10px] font-bold text-swu-muted">
             <span>#</span>
             <span>Jugador</span>
             <span className="text-center">Pts</span>
-            <span className="text-center">W-L-D</span>
-            <span className="text-center">GW%</span>
+            <span className="text-center" title="Victorias, derrotas y empates">V-D-E</span>
+            <span className="text-center" title="Porcentaje de juegos ganados">JG%</span>
           </div>
 
           {standings.map((player, idx) => {
@@ -666,8 +697,10 @@ export function TournamentLivePage() {
               </div>
             </div>
 
-            {modalScore[0] === 0 && modalScore[1] === 0 && (
-              <p className="text-[10px] text-swu-amber text-center">Empate: ambos reciben 1 punto</p>
+            {marcadorEmpatado && (
+              <p role="status" className="text-xs text-swu-amber text-center">
+                {isElimination ? 'En eliminación, registrá un ganador para avanzar.' : 'Con este empate cada jugador recibe 1 punto.'}
+              </p>
             )}
 
             <div className="flex gap-2">
@@ -679,7 +712,8 @@ export function TournamentLivePage() {
               </button>
               <button
                 onClick={submitResult}
-                className="flex-1 py-3 rounded-xl bg-swu-accent text-white font-bold text-sm flex items-center justify-center gap-1"
+                disabled={faltaGanador}
+                className="flex-1 py-3 rounded-xl bg-swu-accent text-white font-bold text-sm flex items-center justify-center gap-1 disabled:opacity-50"
               >
                 <Check size={16} /> Confirmar
               </button>

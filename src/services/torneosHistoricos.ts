@@ -159,7 +159,10 @@ export async function listarTorneos(): Promise<Resultado<TorneoResumen[]>> {
     .select('event_id, player_name, puesto, points, omw_pct, gw_pct')
     .in('event_id', eventos.map(e => e.id))
 
-  if (e2) console.warn('[torneos] no se pudo leer la clasificación:', e2.message)
+  if (e2) {
+    console.warn('[torneos] no se pudo leer la clasificación:', e2.message)
+    return { ok: false, mensaje: 'No se pudo leer la clasificación de los torneos archivados.' }
+  }
 
   const porEvento = new Map<string, { nombre: string; puesto: number | null; puntos: number }[]>()
   for (const c of clas ?? []) {
@@ -254,7 +257,10 @@ export async function verTorneo(code: string): Promise<Resultado<TorneoCompleto>
     .from('tournament_pairings')
     .select('id, round_id, table_number, player1_id, player2_id, player1_nombre, player2_nombre, winner_id, score')
     .eq('event_id', evento.id)
-  if (e4) console.warn('[torneos] no se pudieron leer las partidas:', e4.message)
+  if (e4) {
+    console.warn('[torneos] no se pudieron leer las partidas:', e4.message)
+    return { ok: false, mensaje: 'No se pudieron cargar las partidas del torneo.' }
+  }
 
   // `leader`/`base` son recién migradas y los tipos generados no las conocen,
   // así que PostgREST tipa la fila como error. Se castea (patrón de arriba).

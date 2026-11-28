@@ -8,6 +8,7 @@ import { addMonthlyXp } from './sync'
 import { XP_VALUES, calculateLevel } from './gamification'
 import { db } from './db'
 import { mesCalendarioSV } from './horaSV'
+import { puntosPorPartidasDeTorneo } from './rankingFuentes'
 
 /** Detect names that look like UIDs/tokens and return 'Jugador' instead */
 function sanitizeDisplayName(name: string | null | undefined): string {
@@ -123,7 +124,7 @@ export async function awardTournamentFinish(
     // Calculate position points (mixto)
     const positionPts = POSITION_POINTS[position] || PARTICIPATION_POINTS
     // Victory bonus: 3 per win, 1 per draw
-    const victoryBonus = (matchWins * 3) + (matchDraws * 1)
+    const victoryBonus = puntosPorPartidasDeTorneo(matchWins, matchDraws)
     const totalRankingPoints = positionPts + victoryBonus
 
     // XP for finishing a tournament

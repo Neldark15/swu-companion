@@ -215,7 +215,7 @@ export function TorneoDetallePage() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4 p-4 pb-10">
       <header className="flex items-center gap-2">
-        <button onClick={() => navigate('/torneos')} aria-label="Volver" className="rounded-lg p-1 text-swu-muted hover:text-swu-text">
+        <button onClick={() => navigate('/torneos?t=archivo')} aria-label="Volver al archivo" className="rounded-lg p-1 text-swu-muted hover:text-swu-text">
           <ChevronLeft size={20} />
         </button>
         <h2 className="min-w-0 flex-1 truncate text-lg font-black tracking-tight text-swu-text">{torneo.nombre}</h2>
@@ -227,6 +227,7 @@ export function TorneoDetallePage() {
           <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} />{fechaConDiaLarga(torneo.fecha)} · {hora(torneo.fecha)}</span>
           {torneo.lugar && <span className="inline-flex items-center gap-1.5"><MapPin size={13} />{torneo.lugar}</span>}
           <span className="inline-flex items-center gap-1.5"><Users size={13} />{torneo.jugadores} jugadores</span>
+          {torneo.fuente === 'casero' && <span>Torneo casero</span>}
           {torneo.rondas && <span>{torneo.rondas} rondas · {torneo.formato}</span>}
         </div>
         {torneo.descripcion && <p className="mt-2 text-[12px] text-swu-text">{torneo.descripcion}</p>}

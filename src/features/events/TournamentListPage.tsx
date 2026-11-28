@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronLeft, Plus, Trophy, Trash2 } from 'lucide-react'
 import { Badge } from '../../components/ui/Badge'
 import { db } from '../../services/db'
-import type { Tournament } from '../../types'
+import { useTorneosCaseros } from '../../hooks/useTorneosCaseros'
 
 function timeAgo(ts: number): string {
   const diff = Date.now() - ts
@@ -18,24 +18,16 @@ function timeAgo(ts: number): string {
 
 export function TournamentListPage() {
   const navigate = useNavigate()
-  const [tournaments, setTournaments] = useState<Tournament[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    db.tournaments
-      .orderBy('updatedAt')
-      .reverse()
-      .toArray()
-      .then((t) => {
-        setTournaments(t)
-        setLoading(false)
-      })
-  }, [])
+  const { torneos: tournaments, fallo, reintentar } = useTorneosCaseros()
+  const [falloBorrado, setFalloBorrado] = useState(false)
 
   const handleDelete = async (id: string) => {
-    if (confirm('¿Eliminar este torneo?')) {
+    if (!confirm('¿Eliminar este torneo de este dispositivo?')) return
+    setFalloBorrado(false)
+    try {
       await db.tournaments.delete(id)
-      setTournaments((prev) => prev.filter((t) => t.id !== id))
+    } catch {
+      setFalloBorrado(true)
     }
   }
 
@@ -55,7 +47,13 @@ export function TournamentListPage() {
         </button>
       </div>
 
-      {loading ? (
+      {falloBorrado && <p role="alert" className="text-sm text-swu-red-texto">No se pudo eliminar el torneo. Volvé a intentarlo.</p>}
+      {fallo ? (
+        <div role="alert" className="space-y-2 text-center text-sm text-swu-muted">
+          <p>No se pudieron leer los torneos de este dispositivo.</p>
+          <button type="button" onClick={reintentar} className="min-h-11 text-swu-accent-texto">Reintentar</button>
+        </div>
+      ) : !tournaments ? (
         <div className="flex items-center justify-center h-32">
           <div className="animate-pulse text-swu-muted">Cargando...</div>
         </div>
@@ -92,7 +90,7 @@ export function TournamentListPage() {
                 </div>
 
                 <p className="text-[10px] text-swu-muted">
-                  {t.format.toUpperCase()} · {t.players.length} jugadores · Ronda {roundsPlayed}/{t.maxRounds} · {timeAgo(t.updatedAt)}
+                  {t.format.toUpperCase()} · {t.players.length} jugadores · Ronda {roundsPlayed}/{t.maxRounds} · {timeAgo(t.updatedAt ?? t.createdAt)}
                 </p>
 
                 <div className="flex gap-2">
