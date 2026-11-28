@@ -782,13 +782,17 @@ export async function marcarLlegada(
 }
 
 /** ¿Esta persona puede llevar torneos? La regla vive en el servidor. */
-export async function puedoOperarTorneos(): Promise<boolean> {
-  if (!isSupabaseReady()) return false
+export async function consultarPermisoTorneos(): Promise<boolean | null> {
+  if (!isSupabaseReady()) return null
   const { data, error } = await supabase.rpc('puede_operar_torneo')
   // §2f: sin mirar el error, «no se pudo preguntar» se leería como «no puede»
   // y el organizador se quedaría sin sus botones sin saber por qué.
-  if (error) { console.warn('[torneos] no se pudo saber si opera:', error.message); return false }
+  if (error) { console.warn('[torneos] no se pudo saber si opera:', error.message); return null }
   return data === true
+}
+
+export async function puedoOperarTorneos(): Promise<boolean> {
+  return (await consultarPermisoTorneos()) === true
 }
 
 /**

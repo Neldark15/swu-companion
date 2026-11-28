@@ -80,6 +80,8 @@ export interface Tournament {
   rounds: TournamentRound[]
   status: 'setup' | 'active' | 'finished'
   eventCode: string
+  /** Código del archivo público confirmado por el servidor. */
+  codigoArchivo?: string
   createdAt: number
   updatedAt: number
   profileId?: string

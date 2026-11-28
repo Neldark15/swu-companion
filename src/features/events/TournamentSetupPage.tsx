@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronLeft, Plus, X, Users, Trophy, GitBranch, Repeat } from 'lucide-react'
 import { db } from '../../services/db'
+import { useAuth } from '../../hooks/useAuth'
 import { suggestedRounds, generateTournamentId, createPlayer } from '../../services/swiss'
 import { eliminationRounds } from '../../services/elimination'
 import { PlayerSearchInput } from './components/PlayerSearchInput'
@@ -22,6 +23,7 @@ interface PlayerSlot {
 
 export function TournamentSetupPage() {
   const navigate = useNavigate()
+  const perfilId = useAuth(s => s.currentProfileId)
   const [name, setName] = useState('')
   const [format, setFormat] = useState<TournamentFormat>('premier')
   const [matchType, setMatchType] = useState<MatchType>('bo3')
@@ -48,26 +50,29 @@ export function TournamentSetupPage() {
   const rounds = tournamentType === 'elimination'
     ? eliminationRounds(Math.max(2, validPlayers.length))
     : suggestedRounds(validPlayers.length)
-  const linkedCount = validPlayers.filter((p) => p.supabaseUserId).length
+  const linkedAccounts = validPlayers.flatMap((p) => p.supabaseUserId ? [p.supabaseUserId.toLowerCase()] : [])
 
   const handleCreate = async () => {
     setError('')
-    const validSlots = playerSlots.filter((s) => s.name.trim().length > 0)
 
     if (!name.trim()) {
       setError('Nombre del torneo requerido')
       return
     }
-    if (validSlots.length < 2) {
+    if (validPlayers.length < 2) {
       setError('Se necesitan al menos 2 jugadores')
       return
     }
 
     // Check for duplicate names
-    const names = validSlots.map((s) => s.name.trim().toLowerCase())
+    const names = validPlayers.map((s) => s.name.trim().toLowerCase())
     const uniqueNames = new Set(names)
     if (uniqueNames.size !== names.length) {
       setError('Los nombres de jugadores deben ser únicos')
+      return
+    }
+    if (new Set(linkedAccounts).size !== linkedAccounts.length) {
+      setError('Cada cuenta puede ocupar una sola plaza en el torneo.')
       return
     }
 
@@ -78,13 +83,14 @@ export function TournamentSetupPage() {
 
     const tournament: Tournament = {
       id: generateTournamentId(),
+      profileId: perfilId ?? undefined,
       name: name.trim(),
       format,
       matchType,
       tournamentType,
       maxRounds: rounds,
       avoidRematches,
-      players: validSlots.map((s) => {
+      players: validPlayers.map((s) => {
         const player = createPlayer(s.name.trim())
         if (s.supabaseUserId) {
           player.supabaseUserId = s.supabaseUserId
@@ -233,9 +239,9 @@ export function TournamentSetupPage() {
             <Users size={14} /> Jugadores ({validPlayers.length})
           </label>
           <div className="flex items-center gap-2">
-            {linkedCount > 0 && (
+            {linkedAccounts.length > 0 && (
               <span className="text-[10px] text-swu-green font-medium">
-                {linkedCount} vinculado{linkedCount > 1 ? 's' : ''}
+                {linkedAccounts.length} vinculado{linkedAccounts.length > 1 ? 's' : ''}
               </span>
             )}
             <span className="text-[10px] text-swu-muted">{rounds} rondas</span>
@@ -275,8 +281,8 @@ export function TournamentSetupPage() {
         </button>
 
         {/* Tip */}
-        <p className="text-[10px] text-swu-muted/60 mt-1.5 text-center">
-          Escriba 2+ letras para buscar cuentas registradas. Los puntos se guardan automáticamente.
+        <p className="mt-1.5 text-center text-xs text-swu-muted">
+          Escribí al menos dos letras para vincular una cuenta. El torneo se guarda en este dispositivo. Al finalizar, un organizador puede publicar la clasificación para que cuente en el ranking.
         </p>
       </div>
 
