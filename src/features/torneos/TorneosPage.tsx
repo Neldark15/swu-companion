@@ -31,10 +31,11 @@
  * `join`, `create`, `lobby`, `play`, `dashboard`, `live`, `tournament` y
  * `melee`, y un comodín se las tragaría todas.
  *
- * ── Tres pestañas, tres públicos ──────────────────────────────────────
+ * ── Pestañas por nivel de acceso ──────────────────────────────────────
  *
  * · **Próximos** — pública. Lo que se juega y cómo entrar.
  * · **Archivo** — pública. Lo que se jugó y quién ganó.
+ * · **Mis resultados** — comprobantes de la cuenta actual.
  * · **Organizar** — solo admin. Crear, llevar, editar y borrar.
  *
  * El nivel de acceso es ESTRUCTURA, no una condición repartida por el JSX.
@@ -47,7 +48,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  ChevronLeft, ChevronRight, Trophy, Users, CalendarDays, Plus, Play, Radio,
+  Search, ChevronRight, Trophy, Users, CalendarDays, Plus, Play, Radio,
   QrCode, Swords, MapPin, Pencil, Trash2, X, Save, Loader2, CheckCircle2,
   LogIn, ListOrdered, DoorOpen, ImagePlus,
 } from 'lucide-react'
@@ -55,14 +56,16 @@ import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { Avatar } from '../../components/ui/Avatar'
-import { fechaConDiaLarga, fechaCorta, hora, aISOdesdeSV, aInputsSV } from '../../services/horaSV'
+import { inicioDelDiaSVenUTC, inicioDelDiaSiguienteSVenUTC, fechaConDiaLarga, fechaCorta, hora, aISOdesdeSV, aInputsSV } from '../../services/horaSV'
 import { listarTorneos, type TorneoResumen } from '../../services/torneosHistoricos'
 import {
-  listarEnCurso, partirPorFecha, joinOfficialEvent, leaveOfficialEvent,
+  listarEnCurso, joinOfficialEvent, leaveOfficialEvent,
   deleteOfficialEvent, updateOfficialEvent, subirLogoTorneo,
   getLogosPorFormato, fijarLogoDeFormato, logoDe,
   type OfficialEvent, type MazoDeclarado,
 } from '../../services/events'
+import { buscarEnArchivo, cantidadJugadores, grupoDeEvento, partirPorFecha } from '../../services/agendaTorneos'
+import { consultarPublicacionCasera, tieneActaCompleta } from '../../services/publicarTorneoCasero'
 import { DeclararMazo } from '../events/DeclararMazo'
 import { LogoTorneo } from './LogoTorneo'
 import { etiquetaTipo } from '../../services/tipoTorneo'
@@ -71,11 +74,11 @@ import { useTorneosCaseros } from '../../hooks/useTorneosCaseros'
 import { MisResultadosTorneo } from './MisResultadosTorneo'
 import { useAuth } from '../../hooks/useAuth'
 
-type Pestana = 'proximos' | 'archivo' | 'organizar'
+type Pestana = 'proximos' | 'archivo' | 'mis-resultados' | 'organizar'
 
 /** Un valor desconocido cae en Próximos, no en pantalla en blanco. */
 function leerPestana(v: string | null): Pestana {
-  return v === 'archivo' || v === 'organizar' ? v : 'proximos'
+  return v === 'archivo' || v === 'mis-resultados' || v === 'organizar' ? v : 'proximos'
 }
 
 /* El estado sale de un MAPA y no de un ternario. `status === 'active' ? … : 'Abierto'`
@@ -93,13 +96,21 @@ export function TorneosPage() {
   const { isAdmin, supabaseUser } = useAuth()
   const [params, setParams] = useSearchParams()
 
-  const pestana = leerPestana(params.get('t'))
+  const destino = leerPestana(params.get('t'))
+  const pestana = (destino === 'organizar' && !isAdmin) || (destino === 'mis-resultados' && !supabaseUser)
+    ? 'proximos' : destino
   const irA = (p: Pestana) => setParams(p === 'proximos' ? {} : { t: p }, { replace: true })
 
   const [torneos, setTorneos] = useState<TorneoResumen[] | null>(null)
   const [falloArchivo, setFalloArchivo] = useState<string | null>(null)
-  const [enCurso, setEnCurso] = useState<OfficialEvent[] | null>(null)
-  const [falloCurso, setFalloCurso] = useState<string | null>(null)
+  // La inscripción es personal y el conteo es del administrador. Cuando cambia
+  // la cuenta, retiramos sus datos y cualquier confirmación de baja pendiente.
+  const [agenda, setAgenda] = useState<{
+    cuenta?: string; admin: boolean; datos: OfficialEvent[]; fallo: string | null
+  }>()
+  const agendaActual = agenda?.cuenta === supabaseUser?.id && agenda?.admin === isAdmin ? agenda : null
+  const enCurso = agendaActual?.datos ?? null
+  const falloCurso = agendaActual?.fallo ?? null
   const [recarga, setRecarga] = useState(0)
   const caseros = useTorneosCaseros()
   /** El logo por defecto de cada formato, para los torneos sin uno propio. */
@@ -124,8 +135,10 @@ export function TorneosPage() {
     void (async () => {
       const r = await listarEnCurso(supabaseUser?.id, isAdmin)
       if (!vivo) return
-      if (r.ok) { setEnCurso(r.datos); setFalloCurso(null) }
-      else { setEnCurso([]); setFalloCurso(r.mensaje) }
+      setAgenda({
+        cuenta: supabaseUser?.id, admin: isAdmin,
+        datos: r.ok ? r.datos : [], fallo: r.ok ? null : r.mensaje,
+      })
     })()
     return () => { vivo = false }
   }, [recarga, supabaseUser?.id, isAdmin])
@@ -141,29 +154,20 @@ export function TorneosPage() {
   const pestanas: { id: Pestana; label: string }[] = [
     { id: 'proximos', label: 'Próximos' },
     { id: 'archivo', label: 'Archivo' },
+    ...(supabaseUser ? [{ id: 'mis-resultados' as const, label: 'Mis resultados' }] : []),
     ...(isAdmin ? [{ id: 'organizar' as const, label: 'Organizar' }] : []),
   ]
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-3 p-4 pb-10">
-      <header className="flex items-center gap-2">
-        <button onClick={() => navigate(-1)} aria-label="Volver" className="rounded-lg p-1 text-swu-muted hover:text-swu-text">
-          <ChevronLeft size={20} />
-        </button>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-black tracking-tight text-swu-text">Torneos</h2>
-          <p className="text-[10px] font-mono uppercase tracking-wider text-swu-muted">
-            {isAdmin ? 'Lo que viene, el archivo y la organización' : 'Lo que viene y el archivo'}
-          </p>
-        </div>
-      </header>
-
-      <div className="flex gap-1 border-b border-swu-border">
+      <h2 className="sr-only">Torneos</h2>
+      <nav aria-label="Secciones de torneos" className="flex items-stretch justify-between gap-1 border-b border-swu-border sm:justify-start">
         {pestanas.map(p => (
           <button
             key={p.id}
             onClick={() => irA(p.id)}
-            className={`-mb-px min-h-[44px] border-b-2 px-4 text-sm font-semibold transition-colors ${
+            aria-current={pestana === p.id ? 'page' : undefined}
+            className={`-mb-px min-h-11 border-b-2 px-1 text-xs font-semibold sm:px-4 sm:text-sm transition-colors ${
               pestana === p.id
                 ? 'border-swu-amber text-swu-amber'
                 : 'border-transparent text-swu-muted hover:text-swu-text'
@@ -172,10 +176,10 @@ export function TorneosPage() {
             {p.label}
           </button>
         ))}
-      </div>
+      </nav>
 
       {pestana === 'proximos' && (
-        <Proximos
+        <Proximos key={supabaseUser?.id}
           eventos={enCurso} fallo={falloCurso} onReintentar={recargarTodo}
           userId={supabaseUser?.id} esAdmin={isAdmin} caseros={caseros.torneos?.length ?? 0} logos={logos}
           onCambio={recargarTodo} navigate={navigate}
@@ -183,11 +187,9 @@ export function TorneosPage() {
       )}
 
       {pestana === 'archivo' && (
-        <>
-          <Archivo torneos={torneos} fallo={falloArchivo} caseros={caseros} onReintentar={recargarTodo} />
-          <MisResultadosTorneo />
-        </>
+        <Archivo torneos={torneos} fallo={falloArchivo} caseros={caseros} onReintentar={recargarTodo} />
       )}
+      {pestana === 'mis-resultados' && <MisResultadosTorneo />}
 
       {pestana === 'organizar' && isAdmin && (
         <Organizar eventos={enCurso} fallo={falloCurso} onCambio={recargarTodo} />
@@ -206,8 +208,29 @@ function Proximos({ eventos, fallo, onReintentar, userId, esAdmin, caseros, logo
   logos: Map<string, string>
   onCambio: () => void; navigate: (to: string) => void
 }) {
-  const { vienen, pasados } = partirPorFecha(eventos ?? [])
+  const [corte, setCorte] = useState(() => inicioDelDiaSVenUTC().getTime())
+  useEffect(() => {
+    const renovar = () => setCorte(inicioDelDiaSVenUTC().getTime())
+    const timer = window.setTimeout(renovar, inicioDelDiaSiguienteSVenUTC(corte).getTime() - Date.now())
+    document.addEventListener('visibilitychange', renovar)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', renovar)
+    }
+  }, [corte])
+
+  const { enJuego, proximos, sinFecha, pasados } = partirPorFecha(eventos ?? [], corte)
   const conSesion = !!userId
+  const lista = (grupo: OfficialEvent[], vencido = false) => (
+    <ul className="space-y-2.5">
+      {grupo.map(e => (
+        <li key={e.id}>
+          <TarjetaEvento evento={e} userId={userId} esAdmin={esAdmin} logo={logoDe(e, logos)}
+                         vencido={vencido} onCambio={onCambio} />
+        </li>
+      ))}
+    </ul>
+  )
 
   return (
     <>
@@ -219,7 +242,7 @@ function Proximos({ eventos, fallo, onReintentar, userId, esAdmin, caseros, logo
           <Acceso icono={<QrCode size={16} />} texto="Unirse" sub="con código o QR"
                   onClick={() => navigate('/events/join')} />
           <Acceso icono={<Swords size={16} />} texto="Casero"
-                  sub={caseros > 0 ? `${caseros} en este aparato` : 'suizo sin conexión'}
+                  sub={caseros > 0 ? `${caseros} en este dispositivo` : 'suizo sin conexión'}
                   onClick={() => navigate('/events/tournament')} />
           <Acceso icono={<ListOrdered size={16} />} texto="Melee" sub="registrar uno"
                   onClick={() => navigate('/events/melee')} />
@@ -247,37 +270,32 @@ function Proximos({ eventos, fallo, onReintentar, userId, esAdmin, caseros, logo
         />
       )}
 
-      {eventos !== null && !fallo && eventos.length === 0 && (
+      {eventos !== null && !fallo && !enJuego.length && !proximos.length && !sinFecha.length && (
         <EmptyState
           icon={<CalendarDays size={26} />}
-          title="No hay torneos abiertos"
+          title="No hay torneos próximos ni en juego"
           hint="Acá aparecen los que están con inscripción abierta o jugándose ahora. Los que ya terminaron están en el Archivo."
         />
       )}
 
-      {vienen.length > 0 && (
-        <ul className="space-y-2.5">
-          {vienen.map(e => (
-            <li key={e.id}>
-              <TarjetaEvento evento={e} userId={userId} esAdmin={esAdmin} logo={logoDe(e, logos)} onCambio={onCambio} />
-            </li>
-          ))}
-        </ul>
-      )}
+      {([
+        ['En juego', enJuego],
+        ['Próximos', proximos],
+        ['Fecha por confirmar', sinFecha],
+      ] as const).map(([titulo, grupo]) => grupo.length > 0 && (
+        <section key={titulo} aria-label={titulo} className="space-y-2">
+          <h3 className="pt-1 text-sm font-bold text-swu-text">{titulo} <span className="text-swu-muted">· {grupo.length}</span></h3>
+          {lista(grupo)}
+        </section>
+      ))}
 
       {pasados.length > 0 && (
-        <>
-          <p className="pt-2 text-[10px] font-mono uppercase tracking-wider text-swu-muted">
-            Sin fecha o ya pasaron
-          </p>
-          <ul className="space-y-2.5">
-            {pasados.map(e => (
-              <li key={e.id}>
-                <TarjetaEvento evento={e} userId={userId} esAdmin={esAdmin} logo={logoDe(e, logos)} onCambio={onCambio} />
-              </li>
-            ))}
-          </ul>
-        </>
+        <details className="rounded-2xl border border-swu-border px-3 open:pb-3">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-swu-muted">
+            Fecha pasada · por revisar ({pasados.length})
+          </summary>
+          {lista(pasados, true)}
+        </details>
       )}
     </>
   )
@@ -293,7 +311,7 @@ function Acceso({ icono, texto, sub, onClick }: {
                        transition-colors hover:border-swu-accent/40 active:scale-[0.98]">
       <span className="text-swu-accent-texto">{icono}</span>
       <span className="text-[12px] font-bold leading-none">{texto}</span>
-      <span className="text-center text-[9px] leading-tight text-swu-muted">{sub}</span>
+      <span className="text-center text-[11px] leading-tight text-swu-muted">{sub}</span>
     </button>
   )
 }
@@ -305,49 +323,61 @@ function Acceso({ icono, texto, sub, onClick }: {
  * un botón que te saca de un torneo es cómo se navega sin querer justo cuando
  * uno intenta salirse.
  */
-function TarjetaEvento({ evento, userId, esAdmin, logo, onCambio }: {
+function TarjetaEvento({ evento, userId, esAdmin, logo, vencido, onCambio }: {
   evento: OfficialEvent; userId: string | undefined; esAdmin: boolean
   logo: string | null
+  vencido: boolean
   onCambio: () => void
 }) {
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pidiendoMazo, setPidiendoMazo] = useState(false)
+  const [confirmarBaja, setConfirmarBaja] = useState(false)
   const est = ESTADO[evento.status]
   const conSesion = !!userId
 
-  const alternar = async (mazo?: MazoDeclarado) => {
-    if (!userId) return
-    setOcupado(true); setError(null)
-    const r = evento.is_registered
-      ? await leaveOfficialEvent(evento.id, userId)
-      : await joinOfficialEvent(evento.id, userId, mazo)
-    // El resultado SÍ se mira. Antes se descartaba: una inscripción rechazada
-    // por RLS recargaba la lista igual y no decía nada, y el botón volvía a
-    // «Inscribirse» como si no hubieras tocado nada.
-    if (!r.ok) setError(r.error || 'No se pudo, probá de nuevo.')
-    setOcupado(false)
-    setPidiendoMazo(false)
-    onCambio()
+  const cambiarInscripcion = async (accion: 'alta' | 'baja', mazo?: MazoDeclarado) => {
+    if (!userId || ocupado || vencido || evento.status !== 'open') return
+    setOcupado(true)
+    setError(null)
+    try {
+      const r = accion === 'baja'
+        ? await leaveOfficialEvent(evento.id, userId)
+        : await joinOfficialEvent(evento.id, userId, mazo)
+      if (!r.ok) setError(r.error || 'No se pudo cambiar la inscripción.')
+      setPidiendoMazo(false)
+      setConfirmarBaja(false)
+      onCambio()
+    } catch {
+      setError('No se pudo confirmar el cambio. Revisá tu conexión y reintentá.')
+    } finally {
+      setOcupado(false)
+    }
   }
 
   return (
     <div className={`space-y-3 rounded-2xl border bg-swu-surface p-4 ${
-      evento.is_registered ? 'border-swu-green/50' : 'border-swu-border'
+      evento.is_registered && !vencido ? 'border-swu-green/50' : 'border-swu-border'
     }`}>
       <div className="flex items-start justify-between gap-2">
         {/* El logo del torneo. `image_url` existía en la fila desde siempre y
             no se pintaba en ningún lado. */}
         {logo && <LogoTorneo src={logo} lado={64} />}
         <div className="min-w-0 flex-1">
-          <h4 className="truncate font-bold text-swu-text">{evento.name}</h4>
+          <div className="mb-1 flex flex-wrap items-center gap-2">
+            {vencido ? <Badge variant="amber">Fecha pasada</Badge> :
+              <Badge variant={est?.insignia ?? 'default'}>{est?.texto ?? evento.status}</Badge>}
+            {evento.is_registered && !vencido && (
+              <span role="status" className="inline-flex items-center gap-1 text-xs font-bold text-swu-green">
+                <CheckCircle2 size={14} /> Inscrito
+              </span>
+            )}
+          </div>
+          <h4 className="break-words font-bold text-swu-text">{evento.name}</h4>
           {evento.description && (
             <p className="mt-0.5 line-clamp-2 text-xs text-swu-muted">{evento.description}</p>
           )}
         </div>
-        <Badge variant={est?.insignia ?? 'default'}>
-          {est?.texto ?? evento.status}
-        </Badge>
       </div>
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-swu-muted">
@@ -364,7 +394,7 @@ function TarjetaEvento({ evento, userId, esAdmin, logo, onCambio }: {
           </span>
         )}
         {evento.location && (
-          <span className="flex items-center gap-1"><MapPin size={12} />{evento.location}</span>
+          <span className="flex items-center gap-1 [overflow-wrap:anywhere]"><MapPin className="shrink-0" size={12} />{evento.location}</span>
         )}
         {/* El cupo es público y es verdad. El conteo de inscritos NO: la policy
             devuelve 0 filas sin error a quien no es admin, así que a todos se
@@ -390,7 +420,7 @@ function TarjetaEvento({ evento, userId, esAdmin, logo, onCambio }: {
       </div>
 
       {error && (
-        <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-2 py-1.5 text-[11px] text-red-400">
+        <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-2 py-1.5 text-[11px] text-red-400">
           {error}
         </p>
       )}
@@ -399,7 +429,7 @@ function TarjetaEvento({ evento, userId, esAdmin, logo, onCambio }: {
           rifa de mesas. Existía y solo se alcanzaba desde el panel de admin,
           o sea que para un jugador no existía. Se ofrece con sesión, esté o
           no inscrito: mirar la rifa no pide estar jugando. */}
-      {conSesion && evento.status !== 'finished' && (
+      {conSesion && !vencido && evento.status !== 'finished' && (
         <Link to={`/events/lobby/${evento.code}`}
               className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border
                          border-swu-border bg-swu-bg text-xs font-bold text-swu-text">
@@ -415,40 +445,41 @@ function TarjetaEvento({ evento, userId, esAdmin, logo, onCambio }: {
         </Link>
       )}
 
-      {/* Inscribirse pregunta el mazo; salirse no pregunta nada. */}
-      {evento.status === 'open' && conSesion && pidiendoMazo && !evento.is_registered && (
-        <div className="rounded-xl border border-swu-accent/30 bg-swu-bg p-3">
-          <DeclararMazo
-            dosLideres={evento.tournament_type === 'mesas' || evento.match_type === 'twin_suns'}
-            etiquetaAceptar="Inscribirme"
-            ocupado={ocupado}
-            onAceptar={(m) => void alternar(m)}
-            onCancelar={() => setPidiendoMazo(false)}
-          />
-        </div>
+      {evento.status === 'open' && !vencido && (
+        !conSesion ? (
+          <Link to="/profile" className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-swu-border text-xs font-bold text-swu-muted">
+            <LogIn size={14} /> Iniciá sesión para inscribirte
+          </Link>
+        ) : evento.is_registered ? (
+          confirmarBaja ? (
+            <div role="group" aria-label="Confirmar baja" className="space-y-2 rounded-xl border border-swu-red/30 bg-swu-bg p-3">
+              <p role="alert" className="break-words text-sm text-swu-text">
+                ¿Querés cancelar tu inscripción a <strong>{evento.name}</strong>? Vas a liberar tu lugar.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button size="sm" disabled={ocupado} autoFocus onClick={() => setConfirmarBaja(false)}>Seguir inscrito</Button>
+                <Button size="sm" variant="danger" loading={ocupado} onClick={() => void cambiarInscripcion('baja')}>Sí, darme de baja</Button>
+              </div>
+            </div>
+          ) : (
+            <Button variant="ghost" size="sm" block onClick={() => setConfirmarBaja(true)}>Cancelar inscripción</Button>
+          )
+        ) : pidiendoMazo ? (
+          <div className="rounded-xl border border-swu-accent/30 bg-swu-bg p-3">
+            <DeclararMazo
+              dosLideres={evento.tournament_type === 'mesas' || evento.match_type === 'twin_suns'}
+              etiquetaAceptar="Inscribirme"
+              ocupado={ocupado}
+              onAceptar={m => void cambiarInscripcion('alta', m)}
+              onCancelar={() => setPidiendoMazo(false)}
+            />
+          </div>
+        ) : (
+          <Button variant="primary" size="sm" block onClick={() => setPidiendoMazo(true)}>
+            <Plus size={14} /> Inscribirse
+          </Button>
+        )
       )}
-
-      {evento.status === 'open' && !pidiendoMazo && (conSesion ? (
-        <button
-          onClick={() => { if (evento.is_registered) void alternar(); else setPidiendoMazo(true) }}
-          disabled={ocupado}
-                className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl
-                            text-xs font-bold transition-transform active:scale-[0.98] disabled:opacity-60 ${
-                  evento.is_registered
-                    ? 'border border-swu-green/40 bg-swu-green/10 text-swu-green'
-                    : 'bg-swu-accent text-white'
-                }`}>
-          {ocupado ? <Loader2 size={14} className="animate-spin" />
-            : evento.is_registered ? <CheckCircle2 size={14} /> : <Plus size={14} />}
-          {ocupado ? 'Un momento…' : evento.is_registered ? 'Inscrito — tocá para salir' : 'Inscribirse'}
-        </button>
-      ) : (
-        <Link to="/profile"
-              className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border
-                         border-swu-border text-xs font-bold text-swu-muted">
-          <LogIn size={14} /> Iniciá sesión para inscribirte
-        </Link>
-      ))}
     </div>
   )
 }
@@ -463,9 +494,36 @@ function Archivo({ torneos, fallo, caseros, onReintentar }: {
   caseros: ReturnType<typeof useTorneosCaseros>
   onReintentar: () => void
 }) {
-  const locales = caserosDelArchivo(caseros.torneos ?? [], torneos ?? [])
+  const [params, setParams] = useSearchParams()
+  const busqueda = params.get('q') ?? ''
+  const filtrar = (valor: string) => setParams(valor ? { t: 'archivo', q: valor } : { t: 'archivo' }, { replace: true })
+  const coincide = buscarEnArchivo(busqueda)
+  const cuenta = useAuth(s => s.supabaseUser?.id)
+  const actas = caserosDelArchivo(caseros.torneos ?? [], torneos ?? [])
+  const locales = actas.filter(t => coincide(t.name, t.codigoArchivo))
+  const publicos = (torneos ?? []).filter(t => coincide(t.nombre, t.lugar, t.code))
+  const [operador, setOperador] = useState<string>()
+  const hayActas = actas.some(t => !t.codigoArchivo && tieneActaCompleta(t))
+
+  useEffect(() => {
+    if (!cuenta || !hayActas) return
+    let vigente = true
+    void consultarPublicacionCasera().then(acceso => {
+      if (vigente) setOperador(acceso === 'operador' ? cuenta : undefined)
+    }).catch(() => { if (vigente) setOperador(undefined) })
+    return () => { vigente = false }
+  }, [cuenta, hayActas])
+
   return (
     <>
+      <div className="relative flex items-center">
+        <Search size={18} className="pointer-events-none absolute left-3 text-swu-muted" aria-hidden />
+        <input type="search" value={busqueda} onChange={e => filtrar(e.target.value)}
+               aria-label="Buscar por torneo, sede o código" placeholder="Buscar por torneo o sede"
+               className="min-h-11 min-w-0 flex-1 rounded-xl border border-swu-border bg-swu-surface pl-10 pr-11 text-base text-swu-text focus-visible:border-swu-amber placeholder:text-swu-muted [&::-webkit-search-cancel-button]:hidden" />
+        {busqueda && <button type="button" aria-label="Limpiar búsqueda" onClick={() => filtrar('')}
+                            className="absolute right-0 grid size-11 place-items-center text-swu-muted"><X size={18} /></button>}
+      </div>
       {caseros.fallo && (
         <div role="alert" className="rounded-xl bg-swu-surface p-3 text-sm text-swu-muted">
           <p>No se pudieron leer los torneos de este dispositivo.</p>
@@ -478,29 +536,34 @@ function Archivo({ torneos, fallo, caseros, onReintentar }: {
           <ul className="space-y-2">
             {locales.map(t => (
               <li key={t.id}>
-                <Link to={`/events/tournament/${encodeURIComponent(t.id)}`}
-                  className="flex min-h-14 items-center justify-between gap-2 rounded-2xl border border-swu-border bg-swu-surface p-4">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-swu-text">{t.name}</p>
-                    <p className="mt-1 text-xs text-swu-muted">
-                      {fechaConDiaLarga(t.createdAt)} · {t.players.length} jugadores
-                    </p>
-                  </div>
-                  <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-swu-muted" />
+                <Link to={cuenta ? `/events/tournament/${encodeURIComponent(t.id)}` : '/profile'}
+                  state={{ desdeArchivo: true, busqueda }}
+                  className="block space-y-2 rounded-2xl border border-swu-border bg-swu-surface p-4 hover:border-swu-amber/50">
+                  <Badge variant={t.codigoArchivo ? 'green' : 'amber'}>
+                    {t.codigoArchivo ? 'Publicado · copia local' : 'Solo en este dispositivo'}
+                  </Badge>
+                  <h4 className="break-words font-bold leading-tight text-swu-text">{t.name}</h4>
+                  <p className="text-xs text-swu-muted">{fechaConDiaLarga(t.createdAt)} · {cantidadJugadores(t.players.length)}</p>
+                  <span className="flex items-center gap-1 text-sm font-semibold text-swu-amber">
+                    {!cuenta ? 'Iniciá sesión para ver el acta'
+                      : !t.codigoArchivo && operador === cuenta && tieneActaCompleta(t) ? 'Revisar y publicar' : 'Ver acta local'}
+                    <ChevronRight size={16} aria-hidden />
+                  </span>
                 </Link>
               </li>
             ))}
           </ul>
         </section>
       )}
-      <h3 className="text-sm font-bold text-swu-text">Torneos públicos</h3>
+      {(!busqueda.trim() || publicos.length > 0) && (
+        <h3 className="text-sm font-bold text-swu-text">Torneos públicos</h3>
+      )}
       {torneos === null && (
-        <div className="space-y-2">
+        <div role="status" aria-label="Cargando torneos" className="space-y-2">
           {[0, 1].map(i => <div key={i} className="h-24 animate-pulse rounded-2xl bg-swu-surface" />)}
         </div>
       )}
-
-      {torneos !== null && fallo && (
+      {fallo && (
         <EmptyState
           icon={<Trophy size={26} />}
           title="No se pudieron cargar los torneos"
@@ -508,45 +571,45 @@ function Archivo({ torneos, fallo, caseros, onReintentar }: {
           action={<Button variant="secondary" onClick={onReintentar}>Reintentar</Button>}
         />
       )}
-
-      {torneos !== null && !fallo && torneos.length === 0 && (
+      {torneos && !fallo && !busqueda.trim() && torneos.length === 0 && (
         <EmptyState
           icon={<Trophy size={26} />}
           title="Todavía no hay torneos públicos archivados"
           hint="Acá aparecen los torneos publicados con su clasificación."
         />
       )}
-
-      {torneos !== null && !fallo && torneos.length > 0 && (
+      {torneos && !fallo && caseros.torneos && busqueda.trim() && (
+        <div role="status">
+          {publicos.length + locales.length === 0
+            ? <EmptyState icon={<Search size={26} />} title="Sin coincidencias" hint="Probá con otro nombre, sede o código."
+                          action={<Button onClick={() => filtrar('')}>Ver todos los torneos</Button>} />
+            : <span className="sr-only">Torneos encontrados {publicos.length + locales.length}</span>}
+        </div>
+      )}
+      {publicos.length > 0 && (
         <ul className="space-y-2.5">
-          {torneos.map(t => (
+          {publicos.map(t => (
             <li key={t.id}>
-              <Link to={`/torneos/${t.code}`}
-                    className="block rounded-2xl border border-swu-border bg-swu-surface p-4 transition-colors hover:border-swu-accent/40">
-                <div className="flex items-start gap-3">
-                  <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-swu-amber/15 text-swu-amber">
-                    <Trophy size={19} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="truncate text-[14px] font-black tracking-tight text-swu-text">{t.nombre}</p>
-                      <span className="shrink-0 rounded bg-swu-accent/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-swu-accent-texto">
-                        {t.code}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-swu-muted">
-                      <span className="inline-flex items-center gap-1"><CalendarDays size={12} />{fechaConDiaLarga(t.fecha)}</span>
-                      <span className="inline-flex items-center gap-1"><Users size={12} />{t.jugadores} jugadores</span>
-                      {t.fuente === 'casero' && <span>Torneo casero</span>}
-                      {t.tipo && <span className="inline-flex items-center gap-1"><Trophy size={12} />{etiquetaTipo(t.tipo)}</span>}
-                    </div>
-                    {t.campeon && (
-                      <p className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-swu-amber/10 px-2 py-0.5 text-[11px] font-bold text-swu-amber">
-                        <Trophy size={11} /> {t.campeon}
-                      </p>
-                    )}
-                  </div>
-                  <ChevronRight size={18} className="mt-2 shrink-0 text-swu-muted" />
+              <Link to={`/torneos/${encodeURIComponent(t.code)}`} state={{ desdeArchivo: true }}
+                    className="block space-y-2 rounded-2xl border border-swu-border bg-swu-surface p-4 transition-colors hover:border-swu-accent/40">
+                <h4 className="break-words font-bold leading-tight text-swu-text">{t.nombre}</h4>
+                {t.lugar && <p className="flex items-center gap-1.5 text-sm text-swu-text [overflow-wrap:anywhere]">
+                  <MapPin size={14} className="shrink-0 text-swu-muted" aria-hidden />{t.lugar}
+                </p>}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-swu-muted">
+                  {t.fecha && <span className="inline-flex items-center gap-1"><CalendarDays size={12} />{fechaConDiaLarga(t.fecha)}</span>}
+                  <span className="inline-flex items-center gap-1"><Users size={12} />{cantidadJugadores(t.jugadores)}</span>
+                  {t.fuente === 'casero' && <span>Casero publicado</span>}
+                  {t.tipo && <span>{etiquetaTipo(t.tipo)}</span>}
+                  {t.campeon && <span className="inline-flex items-center gap-1 font-semibold text-swu-amber [overflow-wrap:anywhere]">
+                    <Trophy size={13} className="shrink-0" /><span className="sr-only">Ganador</span>{t.campeon}
+                  </span>}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-swu-border pt-2">
+                  <span className="break-all font-mono text-xs text-swu-muted">{t.code}</span>
+                  <span className="inline-flex items-center gap-1 text-sm font-semibold text-swu-accent-texto">
+                    Ver clasificación <ChevronRight size={16} aria-hidden />
+                  </span>
                 </div>
               </Link>
             </li>
@@ -616,7 +679,9 @@ function FilaOrganizar({ evento, onCambio }: { evento: OfficialEvent; onCambio: 
   const [confirmar, setConfirmar] = useState(false)
   const [borrando, setBorrando] = useState(false)
 
-  const est = ESTADO[evento.status]
+  const est = grupoDeEvento(evento) === 'pasados'
+    ? { texto: 'Fecha pasada · por revisar', clase: 'text-swu-amber' }
+    : ESTADO[evento.status]
 
   const abrir = () => {
     // Se descompone EN ZONA SV. Si se descompusiera en la del aparato, abrir
@@ -667,7 +732,7 @@ function FilaOrganizar({ evento, onCambio }: { evento: OfficialEvent; onCambio: 
     <div className="rounded-2xl border border-swu-border bg-swu-surface p-3.5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-[14px] font-black tracking-tight text-swu-text">{evento.name}</p>
+          <p className="break-words text-[14px] font-black tracking-tight text-swu-text">{evento.name}</p>
           <p className="mt-0.5 font-mono text-[11px] text-swu-muted">
             {evento.code} · <span className={est?.clase}>{est?.texto ?? evento.status}</span>
             {' · '}{etiquetaTipo(evento.tournament_type)}

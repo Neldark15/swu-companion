@@ -124,12 +124,12 @@ export function RegistrarAmistosa({ miId, onListo, onCancelar }: Props) {
         />
         {rivalNombre.trim() && !rivalId && (
           <p className="mt-1 text-[10px] text-swu-muted">
-            Sin cuenta enlazada: el duelo se guarda igual, queda solo en tu historial y no cuenta para el meta.
+            Sin rival vinculado, la partida queda en tu historial privado. No suma puntos ni cuenta para el meta.
           </p>
         )}
         {rivalId && (
           <p className="mt-1 text-[10px] text-swu-accent-texto">
-            Le va a llegar para que confirme. Hasta que acepte, la partida es privada.
+            Tu rival recibirá el marcador. Cuando lo confirme, la partida se hará pública y quien ganó sumará 1 punto.
           </p>
         )}
       </div>

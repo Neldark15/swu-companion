@@ -12,6 +12,20 @@ Registro compartido entre Claude y ChatGPT. **La entrada más nueva va arriba.**
 
 ---
 
+## 2026-12-15 · ChatGPT · Ranking, Amistosas y torneos (01–05)
+
+**Qué cambió**
+Ranking descarta respuestas anteriores y recarga la pestaña abierta. Amistosas indica estado y puntos por partida. La agenda distingue torneos en juego, próximos, sin fecha y vencidos, y pide confirmación para la baja. Perfil lleva a comprobantes personales. Archivo permite buscar por torneo, sede o código. El organizador comparte los pareos del casero y, tras publicar, el enlace a la clasificación.
+
+**Archivos**
+Pantallas de rank, amistosas, torneos, events y profile, servicios agendaTorneos, events y sync, prueba de agenda.
+
+**Cómo verificar**
+Ejecutar `npm run build`, `npm run lint`, `npm run ranking-fuentes`, `npm run torneos-puerta`, `npm run torneo-vivo`, `npx tsx scripts/agenda-torneos.test.mts` y `npx tsx scripts/torneos-caseros-archivo.test.mts`. Alternar sedes con red lenta, probar código vencido y «Seguir inscrito», buscar en Archivo y volver del detalle. Desde un casero activo copiar la ronda.
+
+**Notas**
+Sin migraciones. Los cambios de inscripción y los estados privados se probaron con datos simulados. Ver §5aa.
+
 ## 2026-11-28 · ChatGPT · Archivo y ranking de torneos caseros
 
 El listado casero ordena los torneos por su fecha después de leer IndexedDB. Las versiones anteriores intentaban consultar un índice inexistente y podían quedarse cargando. En **Torneos → Archivo**, el organizador puede abrir la clasificación guardada en su dispositivo. Las personas con cuenta pueden consultar sus propios comprobantes en **Mis resultados guardados**.

@@ -136,7 +136,7 @@ function ContenidoPerfil() {
     if (!destino) return
     navigate(destino, { replace: true })
   }, [currentProfile, auth.isRecoveryMode, location.search, navigate])
-  const [stats, setStats] = useState({ matches: 0, tournaments: 0, decks: 0, favorites: 0 })
+  const [stats, setStats] = useState({ matches: 0, decks: 0, favorites: 0 })
   const [passkeySupported, setPasskeySupported] = useState(false)
   const [playerStats, setPlayerStats] = useState<PlayerStats | null>(null)
   /** Enlace a melee. Se lee acá y no dentro de MeleeRecord para que la
@@ -265,11 +265,10 @@ function ContenidoPerfil() {
       // Load basic stats
       Promise.all([
         db.matches.count(),
-        db.tournaments.count(),
         db.decks.count(),
         db.favoriteCards.count(),
-      ]).then(([matches, tournaments, decks, favorites]) => {
-        setStats({ matches, tournaments, decks, favorites })
+      ]).then(([matches, decks, favorites]) => {
+        setStats({ matches, decks, favorites })
       })
 
       // Load or create player stats for gamification
@@ -1040,12 +1039,7 @@ function ContenidoPerfil() {
     { icon: Package, label: 'Mi Botín de Cartas', to: '/collection', count: undefined, highlight: true },
     { icon: Globe, label: 'Contrabando de Cartas', to: '/explore' },
     { icon: History, label: 'Historial de Partidas', to: '/play/saved', count: stats.matches },
-    /* Apuntaba a `/events/tournament`, la lista del motor LOCAL — y esa
-       pantalla ordena por `updatedAt`, que no está indexado en ninguna de las
-       10 versiones del esquema de Dexie: lanza SchemaError, el `.then()` no
-       tiene `.catch()` y queda girando para siempre. Era la entrada más
-       visible de la app a una pantalla que nunca carga. */
-    { icon: Trophy, label: 'Mis Torneos', to: '/torneos?t=archivo', count: stats.tournaments },
+    { icon: Trophy, label: 'Mis Torneos', to: supabaseUser ? '/torneos?t=mis-resultados' : '/torneos?t=archivo' },
     { icon: Layers, label: 'Mis Decks', to: '/decks', count: stats.decks },
     { icon: Heart, label: 'Cartas Favoritas', to: '/cards', count: stats.favorites },
     { icon: BookOpen, label: 'Base de Datos', to: '/cards' },

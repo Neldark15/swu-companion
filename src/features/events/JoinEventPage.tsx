@@ -16,6 +16,7 @@ import { BrowserQRCodeReader, type IScannerControls } from '@zxing/browser'
 import { isSupabaseReady } from '../../services/supabase'
 import { useAuth } from '../../hooks/useAuth'
 import { getEventByCode, joinOfficialEvent } from '../../services/events'
+import { motivoInscripcionCerrada } from '../../services/agendaTorneos'
 
 type JoinState = 'idle' | 'validating' | 'found' | 'not_found' | 'joining' | 'joined'
 type ScanState = 'idle' | 'requesting' | 'scanning' | 'found' | 'error'
@@ -44,7 +45,7 @@ interface FoundEvent {
   name: string
   format: string
   organizer: string
-  players: number
+  cierre: string | null
   maxPlayers: number
 }
 
@@ -55,6 +56,8 @@ export function JoinEventPage() {
   const [joinState, setJoinState] = useState<JoinState>('idle')
   const [scanState, setScanState] = useState<ScanState>('idle')
   const [foundEvent, setFoundEvent] = useState<FoundEvent | null>(null)
+  const [errorInscripcion, setErrorInscripcion] = useState('')
+  const consulta = useRef(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const controlsRef = useRef<IScannerControls | null>(null)
@@ -72,6 +75,7 @@ export function JoinEventPage() {
   }, [])
 
   const handleCodeChange = (value: string) => {
+    consulta.current++
     const cleaned = value.toUpperCase().replace(/[^A-Z0-9]/g, '')
     setCode(cleaned)
     setJoinState('idle')
@@ -81,6 +85,8 @@ export function JoinEventPage() {
   const validateCode = async (overrideCode?: string) => {
     const codeToCheck = overrideCode ?? code
     if (codeToCheck.length < 4) return
+    const actual = ++consulta.current
+    setErrorInscripcion('')
     setJoinState('validating')
 
     if (!isSupabaseReady()) {
@@ -90,6 +96,7 @@ export function JoinEventPage() {
 
     try {
       const event = await getEventByCode(codeToCheck)
+      if (actual !== consulta.current) return
 
       if (!event) {
         setJoinState('not_found')
@@ -101,36 +108,31 @@ export function JoinEventPage() {
         name: event.name,
         format: event.format,
         organizer: event.organizer_name || 'Organizador',
-        players: event.registered_count || 0,
+        cierre: motivoInscripcionCerrada(event),
         maxPlayers: event.max_players,
       })
       setJoinState('found')
     } catch {
-      setJoinState('not_found')
+      if (actual === consulta.current) setJoinState('not_found')
     }
   }
 
   const joinEvent = async () => {
-    if (!foundEvent || !auth.supabaseUser) return
+    if (!foundEvent || foundEvent.cierre || !auth.supabaseUser || joinState !== 'found') return
+    setErrorInscripcion('')
     setJoinState('joining')
 
     const result = await joinOfficialEvent(foundEvent.id, auth.supabaseUser.id)
 
-    if (result.ok) {
+    if (result.ok || result.error?.includes('Ya está inscrito')) {
       setJoinState('joined')
       setTimeout(() => {
         navigate('/events')
       }, 1000)
     } else {
-      // If already registered, still show success
-      if (result.error?.includes('Ya está inscrito')) {
-        setJoinState('joined')
-        setTimeout(() => {
-          navigate('/events')
-        }, 1000)
-      } else {
-        setJoinState('found') // Go back to found state
-      }
+      if (result.cerrada && result.error) setFoundEvent({ ...foundEvent, cierre: result.error })
+      else setErrorInscripcion(result.error || 'No se pudo completar la inscripción. Intentá de nuevo.')
+      setJoinState('found')
     }
   }
 
@@ -204,6 +206,7 @@ export function JoinEventPage() {
         <div className="relative">
           <input
             ref={inputRef}
+            disabled={joinState === 'joining' || joinState === 'joined'}
             value={code}
             onChange={(e) => handleCodeChange(e.target.value)}
             placeholder="CÓDIGO"
@@ -212,7 +215,7 @@ export function JoinEventPage() {
             onKeyDown={(e) => {
               if (e.key === 'Enter' && codeValid) {
                 if (joinState === 'found') joinEvent()
-                else validateCode()
+                else if (joinState !== 'validating') validateCode()
               }
             }}
           />
@@ -250,21 +253,19 @@ export function JoinEventPage() {
               <span>Formato: <span className="text-swu-text font-medium">{foundEvent.format}</span></span>
               <span>Org: <span className="text-swu-text font-medium">{foundEvent.organizer}</span></span>
             </div>
-            <div className="flex items-center gap-2 text-xs">
-              <div className="flex-1 h-2 bg-swu-bg rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-swu-green rounded-full transition-all"
-                  style={{ width: `${(foundEvent.players / foundEvent.maxPlayers) * 100}%` }}
-                />
-              </div>
-              <span className="text-swu-muted font-mono">
-                {foundEvent.players}/{foundEvent.maxPlayers}
-              </span>
-            </div>
+            {/* La cuenta de un jugador solo puede ver su propia inscripción. */}
+            {foundEvent.maxPlayers > 0 && (
+              <p className="text-xs text-swu-muted">Cupo máximo de {foundEvent.maxPlayers} jugadores</p>
+            )}
           </div>
         )}
 
-        {joinState === 'found' ? (
+        {joinState === 'found' && errorInscripcion && (
+          <p role="alert" className="text-sm text-swu-red-texto">{errorInscripcion}</p>
+        )}
+        {joinState === 'found' && foundEvent?.cierre ? (
+          <p role="status" className="text-sm font-medium text-amber-300">{foundEvent.cierre}</p>
+        ) : joinState === 'found' ? (
           <button
             onClick={joinEvent}
             className="w-full py-3.5 rounded-xl font-bold text-base bg-swu-green text-white active:scale-[0.98] transition-transform flex items-center justify-center gap-2"

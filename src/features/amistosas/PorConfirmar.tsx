@@ -28,11 +28,12 @@ import { fechaCorta } from '../../services/horaSV'
 
 interface Props {
   miId: string
+  recarga: number
   /** Se llama cuando algo cambió, para que el historial se recargue. */
   alCambiar: () => void
 }
 
-export function PorConfirmar({ miId, alCambiar }: Props) {
+export function PorConfirmar({ miId, recarga, alCambiar }: Props) {
   const [pendientes, setPendientes] = useState<DueloVisto[]>([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -40,13 +41,6 @@ export function PorConfirmar({ miId, alCambiar }: Props) {
   const [mazos, setMazos] = useState<MazoCompartible[]>([])
   const [indice, setIndice] = useState<IndiceCartas | null>(null)
   const [trabajando, setTrabajando] = useState<string | null>(null)
-
-  /* La carga vive DENTRO del efecto y no en un `useCallback` que el efecto
-   * llame: el lint del compilador de React rastrea el callback y marca el
-   * `setState` como escritura síncrona desde el efecto. Misma forma que ya
-   * usa AmistosasPage. Para volver a pedir se sube `recarga`, que sí es una
-   * dependencia de verdad. */
-  const [recarga, setRecarga] = useState(0)
 
   useEffect(() => {
     let vivo = true
@@ -85,7 +79,7 @@ export function PorConfirmar({ miId, alCambiar }: Props) {
       // Se vuelve a pedir la lista: el error típico acá es «esta partida ya
       // está confirmada», que pasa cuando respondiste desde otro aparato. En
       // ese caso lo correcto es refrescar, no dejar la fila zombi en pantalla.
-      setRecarga((n) => n + 1)
+      alCambiar()
       return
     }
     // Fuera de la lista al toque: dejarla ahí un segundo más hace que la gente
@@ -109,8 +103,8 @@ export function PorConfirmar({ miId, alCambiar }: Props) {
         </h2>
       </div>
       <p className="mb-3 text-[11px] text-swu-muted">
-        Alguien anotó una partida que jugaron juntos. Si aceptás, se publica y cuenta para el meta.
-        Si no, se queda privada — pero no se borra.
+        Al aceptar, la partida se publica, cuenta para el meta y quien ganó suma 1 punto.
+        Si la rechazás, queda privada y sin puntos.
       </p>
 
       {error && (
@@ -155,12 +149,13 @@ function FilaPendiente({ duelo, mazos, indice, abierto, ocupado, alAbrir, alResp
   return (
     <li className="rounded-xl border border-swu-border bg-swu-surface p-3">
       <div className="flex items-center gap-3">
-        <Avatar avatar={duelo.rival.avatar ?? ''} size={36} caja="redondeada" anillo={duelo.rival.nombre} />
+        <Avatar avatar={duelo.rival.avatar || duelo.rival.nombre.charAt(0).toUpperCase()} size={36} caja="redondeada" anillo={duelo.rival.nombre} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold text-swu-text">{duelo.rival.nombre}</p>
           <p className="text-[11px] text-swu-muted">
-            {fechaCorta(duelo.cuando)} · {duelo.rival.victorias}–{duelo.yo.victorias} a su favor
-            {duelo.resultado === 'sin-marcador' && ' (sin marcador)'}
+            {fechaCorta(duelo.cuando)} · {duelo.resultado === 'sin-marcador'
+              ? 'Sin marcador'
+              : `Vos ${duelo.yo.victorias}–${duelo.rival.victorias} Rival`}
           </p>
         </div>
         <button
