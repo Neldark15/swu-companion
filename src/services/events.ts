@@ -1,6 +1,7 @@
 import type { TipoTorneo } from './tipoTorneo'
 import { supabase, isSupabaseReady } from './supabase'
 import { inicioDelDiaSVenUTC } from './horaSV'
+import { motivoInscripcionCerrada } from './agendaTorneos'
 
 // ─── Types ───────────────────────────────────────────────────
 
@@ -302,6 +303,9 @@ export async function listarEnCurso(
       : Promise.resolve({ data: null }),
   ])
 
+  if (userId && !mias.data) {
+    return { ok: false, mensaje: 'No se pudieron consultar tus inscripciones. Probá de nuevo.' }
+  }
   const porId = new Map((perfiles.data ?? []).map(p => [p.id, p]))
   const inscrito = new Set(((mias as { data: { event_id: string }[] | null }).data ?? [])
     .map(r => r.event_id))
@@ -317,32 +321,6 @@ export async function listarEnCurso(
       is_registered: userId ? inscrito.has(e.id) : undefined,
     })) as OfficialEvent[],
   }
-}
-
-/**
- * Parte la lista en «lo que viene» y «lo demás».
- *
- * El corte es la medianoche de El Salvador —la misma que usa
- * `getUpcomingOfficialEvents`—, no `Date.now()`: un torneo que arrancó esta
- * mañana sigue siendo «hoy» hasta que termine el día, y con la hora exacta
- * desaparecería de la lista a mitad de la primera ronda.
- *
- * Lo viejo NO se esconde: los eventos que nadie cerró siguen existiendo y
- * alguien tiene que poder verlos para cerrarlos. Solo se bajan de arriba.
- */
-export function partirPorFecha(eventos: OfficialEvent[]): {
-  vienen: OfficialEvent[]; pasados: OfficialEvent[]
-} {
-  const corte = inicioDelDiaSVenUTC().toISOString()
-  const vienen: OfficialEvent[] = []
-  const pasados: OfficialEvent[] = []
-  for (const e of eventos) {
-    if (e.date && e.date >= corte) vienen.push(e)
-    else pasados.push(e)
-  }
-  // Los de atrás, del más reciente al más viejo. Los sin fecha, al final.
-  pasados.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
-  return { vienen, pasados }
 }
 
 export async function getOfficialEvents(userId?: string): Promise<OfficialEvent[]> {
@@ -545,8 +523,16 @@ export async function joinOfficialEvent(
   eventId: string,
   userId: string,
   mazo?: MazoDeclarado,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; cerrada?: boolean }> {
   if (!isSupabaseReady()) return { ok: false, error: 'Sin conexión' }
+
+  // También se llega por código o QR y la agenda puede llevar horas abierta.
+  // Comprobamos la fecha y el estado actuales antes de enviar la inscripción.
+  const { data: evento, error: fallo } = await supabase
+    .from('official_events').select('status,date').eq('id', eventId).maybeSingle()
+  if (fallo || !evento) return { ok: false, error: 'No se pudo comprobar si la inscripción está abierta.' }
+  const motivo = motivoInscripcionCerrada(evento)
+  if (motivo) return { ok: false, error: motivo, cerrada: true }
 
   const { error } = await supabase
     .from('event_registrations')
@@ -606,13 +592,15 @@ export async function declararMazo(
 export async function leaveOfficialEvent(eventId: string, userId: string): Promise<{ ok: boolean; error?: string }> {
   if (!isSupabaseReady()) return { ok: false, error: 'Sin conexión' }
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('event_registrations')
     .delete()
     .eq('event_id', eventId)
     .eq('user_id', userId)
+    .select('id')
 
   if (error) return { ok: false, error: error.message }
+  if (!data?.length) return { ok: false, error: 'No se pudo confirmar la baja. Revisá tu inscripción.' }
   return { ok: true }
 }
 

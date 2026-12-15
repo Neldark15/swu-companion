@@ -14,7 +14,8 @@
  */
 
 import { useEffect, useState } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { cantidadJugadores } from '../../services/agendaTorneos'
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { ChevronLeft, Trophy, ExternalLink, Info, CalendarDays, MapPin, Users } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -152,6 +153,11 @@ function Ronda({ n, partidas, indice }: { n: number; partidas: PartidaTorneo[]; 
 export function TorneoDetallePage() {
   const { code } = useParams<{ code: string }>()
   const navigate = useNavigate()
+  const { state } = useLocation()
+  const volver = () => {
+    if (state?.desdeArchivo) navigate(-1)
+    else navigate('/torneos?t=archivo', { replace: true })
+  }
   const [data, setData] = useState<TorneoCompleto | null>(null)
   const [indice, setIndice] = useState<IndiceCartas | null>(null)
   const [fallo, setFallo] = useState<string | null>(null)
@@ -202,7 +208,7 @@ export function TorneoDetallePage() {
           icon={<Trophy size={26} />}
           title="Torneo no encontrado"
           hint={fallo ?? 'Ese código no corresponde a ningún torneo.'}
-          action={<Button variant="secondary" onClick={() => navigate('/torneos')}>Ver todos los torneos</Button>}
+          action={<Button variant="secondary" onClick={volver}>Volver al archivo</Button>}
         />
       </div>
     )
@@ -215,22 +221,22 @@ export function TorneoDetallePage() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4 p-4 pb-10">
       <header className="flex items-center gap-2">
-        <button onClick={() => navigate('/torneos?t=archivo')} aria-label="Volver al archivo" className="rounded-lg p-1 text-swu-muted hover:text-swu-text">
+        <button onClick={volver} aria-label="Volver al archivo" className="grid size-11 shrink-0 place-items-center rounded-lg text-swu-muted hover:text-swu-text">
           <ChevronLeft size={20} />
         </button>
-        <h2 className="min-w-0 flex-1 truncate text-lg font-black tracking-tight text-swu-text">{torneo.nombre}</h2>
+        <h2 className="min-w-0 flex-1 break-words text-lg font-black leading-tight tracking-tight text-swu-text">{torneo.nombre}</h2>
       </header>
 
       {/* Ficha del torneo */}
       <div className="rounded-2xl border border-swu-border bg-swu-surface p-4">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-swu-muted">
-          <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} />{fechaConDiaLarga(torneo.fecha)} · {hora(torneo.fecha)}</span>
-          {torneo.lugar && <span className="inline-flex items-center gap-1.5"><MapPin size={13} />{torneo.lugar}</span>}
-          <span className="inline-flex items-center gap-1.5"><Users size={13} />{torneo.jugadores} jugadores</span>
+          {torneo.fecha && <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} />{fechaConDiaLarga(torneo.fecha)} · {hora(torneo.fecha)}</span>}
+          {torneo.lugar && <span className="inline-flex items-center gap-1.5 [overflow-wrap:anywhere]"><MapPin className="shrink-0" size={13} />{torneo.lugar}</span>}
+          <span className="inline-flex items-center gap-1.5"><Users size={13} />{cantidadJugadores(torneo.jugadores)}</span>
           {torneo.fuente === 'casero' && <span>Torneo casero</span>}
           {torneo.rondas && <span>{torneo.rondas} rondas · {torneo.formato}</span>}
         </div>
-        {torneo.descripcion && <p className="mt-2 text-[12px] text-swu-text">{torneo.descripcion}</p>}
+        {torneo.descripcion && <p className="mt-2 break-words text-[12px] text-swu-text">{torneo.descripcion}</p>}
       </div>
 
       {/* Podio */}
@@ -280,7 +286,7 @@ export function TorneoDetallePage() {
       )}
 
       {/* Clasificación completa, con el estilo del tablero de transmisión */}
-      <Tablero titulo="Clasificación" extra={`${torneo.jugadores} jugadores`}>
+      <Tablero titulo="Clasificación" extra={cantidadJugadores(torneo.jugadores)}>
         {clasificacion.map(c => <FilaClasificacion key={c.puesto} c={c} indice={indice} />)}
       </Tablero>
 

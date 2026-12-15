@@ -29,7 +29,7 @@
  * segunda tabla con otro criterio.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Trophy, RefreshCw, Swords, Info, TrendingUp } from 'lucide-react'
 import {
   getRankingUnificado, recordDe, miPosicion, porFuente,
@@ -137,10 +137,22 @@ export function RankingPage() {
   const [sedes, setSedes] = useState<Sede[]>([])
   /** Qué se mide: las dos fuentes juntas, solo torneo, o solo amistosas. */
   const [fuente, setFuente] = useState<Fuente>('todo')
-  const [filas, setFilas] = useState<FilaRanking[]>([])
-  const [progreso, setProgreso] = useState<GlobalLeaderboardEntry[]>([])
-  const [cargando, setCargando] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [version, setVersion] = useState(0)
+  const actualizar = () => setVersion(n => n + 1)
+  const consulta = useMemo(() => ({ pestana, dias, sede, version }), [pestana, dias, sede, version])
+  const [respuesta, setRespuesta] = useState<{
+    consulta: typeof consulta
+    filas?: FilaRanking[]
+    progreso?: GlobalLeaderboardEntry[]
+    error?: string
+  } | null>(null)
+
+  // El resultado solo se pinta junto a los filtros que lo pidieron. También
+  // distingue volver a la misma sede de reutilizar una consulta anterior.
+  const actual = respuesta?.consulta === consulta ? respuesta : null
+  const cargando = actual === null
+  const progreso = actual?.progreso ?? []
+  const error = actual?.error
 
   const miId = currentProfile?.id ?? ''
 
@@ -154,29 +166,25 @@ export function RankingPage() {
     return () => { vivo = false }
   }, [])
 
-  const cargar = useCallback(async () => {
-    setCargando(true)
-    setError(null)
-    const r = await getRankingUnificado(dias, sede)
-    if (r.ok) setFilas(r.datos)
-    else setError(r.mensaje)
-    setCargando(false)
-  }, [dias, sede])
-
-  // Envuelto en una función asíncrona a propósito: llamarlo en seco desde el
-  // cuerpo del efecto encadena un render antes de que React pinte, y el lint
-  // del compilador de React lo veta (misma regla que en CommunityPage).
-  useEffect(() => { void (async () => { await cargar() })() }, [cargar])
-
   useEffect(() => {
-    if (pestana !== 'progreso' || progreso.length > 0) return
-    let vivo = true
+    let vigente = true
     void (async () => {
-      const lista = await getGlobalLeaderboard()
-      if (vivo) setProgreso(lista)
+      try {
+        if (consulta.pestana === 'progreso') {
+          const lista = await getGlobalLeaderboard()
+          if (vigente) setRespuesta(lista
+            ? { consulta, progreso: lista }
+            : { consulta, error: 'No se pudo cargar el progreso.' })
+        } else {
+          const r = await getRankingUnificado(consulta.dias, consulta.sede)
+          if (vigente) setRespuesta(r.ok ? { consulta, filas: r.datos } : { consulta, error: r.mensaje })
+        }
+      } catch {
+        if (vigente) setRespuesta({ consulta, error: 'No se pudieron cargar los datos.' })
+      }
     })()
-    return () => { vivo = false }
-  }, [pestana, progreso.length])
+    return () => { vigente = false }
+  }, [consulta])
 
   /* Con una sede puesta el ranking YA es solo de torneos —una amistosa se
      juega en la casa de cualquiera y no tiene tienda—, así que «Amistosas»
@@ -184,16 +192,29 @@ export function RankingPage() {
      Se DERIVA en vez de corregir el estado en un efecto: escribirlo encadena
      un render de más, y además perdería lo que la persona había elegido.
      Así, al soltar la sede vuelve sola a la pestaña en la que estaba. */
-  const fuenteViva: Fuente = sede !== null && fuente === 'amistosa' ? 'todo' : fuente
+  const fuenteViva: Fuente = sede !== null ? 'torneo' : fuente
 
   /* La tabla que se ve. Se reproyecta lo YA traído: pedirle otra consulta al
      servidor por cada fuente es como se llega a que el total no cuadre con
      las partes. */
-  const vista = useMemo(() => porFuente(filas, fuenteViva), [filas, fuenteViva])
+  const vista = useMemo(() => porFuente(actual?.filas ?? [], fuenteViva), [actual, fuenteViva])
 
   const mio = miId ? miPosicion(vista, miId) : null
   const podio = vista.slice(0, 3)
   const resto = vista.slice(3)
+
+  const estadoConsulta = cargando ? (
+    <p role="status" className="py-5 text-center text-sm text-swu-muted">
+      {pestana === 'ranking' ? 'Cargando ranking…' : 'Cargando progreso…'}
+    </p>
+  ) : error ? (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-swu-amber/40 bg-swu-amber/10 px-3 py-2 text-[13px] text-swu-amber">
+      <span>{error}</span>
+      <button className="min-h-11 rounded-lg border border-swu-amber/40 px-3 font-bold" onClick={actualizar}>
+        Reintentar
+      </button>
+    </div>
+  ) : null
 
   return (
     <div className="p-4 lg:p-6 pb-24 max-w-3xl mx-auto space-y-4">
@@ -220,7 +241,8 @@ export function RankingPage() {
             </div>
           </div>
         <button
-          onClick={() => void cargar()}
+          onClick={actualizar}
+          disabled={cargando}
           aria-label="Actualizar"
           className="clip-chapa flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center text-swu-muted active:scale-95"
           style={{ backgroundColor: 'var(--color-swu-bg)', backgroundImage: LUSTRE }}
@@ -252,6 +274,7 @@ export function RankingPage() {
               {[{ id: null as string | null, name: 'Todas' }, ...sedes].map((v) => (
                 <button
                   key={v.id ?? 'todas'}
+                  aria-pressed={sede === v.id}
                   onClick={() => setSede(v.id)}
                   className={`clip-chapa min-h-[44px] shrink-0 px-3 text-[12px] font-bold transition-colors ${
                     sede === v.id ? 'text-swu-accent-texto' : 'text-swu-muted'
@@ -266,31 +289,32 @@ export function RankingPage() {
             </div>
           )}
 
-          {/* Qué se mide. Va con la sede y no con la ventana de tiempo: la
-              ventana recorta la misma tabla, esto la cambia por otra. */}
-          <div className="flex gap-2">
-            {(['todo', 'torneo', 'amistosa'] as Fuente[])
-              .filter((f) => !(sede !== null && f === 'amistosa'))
-              .map((f) => (
-                <button
-                  key={f}
-                  onClick={() => setFuente(f)}
-                  className={`clip-chapa min-h-[44px] flex-1 px-2 text-[12px] font-bold transition-colors ${
-                    fuenteViva === f ? 'text-swu-accent-texto' : 'text-swu-muted'
-                  }`}
-                  style={fuenteViva === f
-                    ? { backgroundColor: 'color-mix(in srgb, var(--color-swu-accent) 18%, var(--color-swu-bg))', backgroundImage: LUSTRE }
-                    : { backgroundColor: 'var(--color-swu-bg)', backgroundImage: VETA }}
-                >
-                  {NOMBRE_FUENTE[f]}
-                </button>
-              ))}
-          </div>
+          {sede === null && (
+            <div className="flex gap-2">
+              {(['todo', 'torneo', 'amistosa'] as Fuente[])
+                .map((f) => (
+                  <button
+                    key={f}
+                    aria-pressed={fuenteViva === f}
+                    onClick={() => setFuente(f)}
+                    className={`clip-chapa min-h-[44px] flex-1 px-2 text-[12px] font-bold transition-colors ${
+                      fuenteViva === f ? 'text-swu-accent-texto' : 'text-swu-muted'
+                    }`}
+                    style={fuenteViva === f
+                      ? { backgroundColor: 'color-mix(in srgb, var(--color-swu-accent) 18%, var(--color-swu-bg))', backgroundImage: LUSTRE }
+                      : { backgroundColor: 'var(--color-swu-bg)', backgroundImage: VETA }}
+                  >
+                    {NOMBRE_FUENTE[f]}
+                  </button>
+                ))}
+            </div>
+          )}
 
           <div className="flex gap-2">
             {VENTANAS.map((v) => (
               <button
                 key={v.etiqueta}
+                aria-pressed={dias === v.dias}
                 onClick={() => setDias(v.dias)}
                 className={`clip-chapa min-h-[44px] flex-1 px-2 text-[12px] font-bold transition-colors ${
                   dias === v.dias ? 'text-swu-accent-texto' : 'text-swu-muted'
@@ -308,18 +332,13 @@ export function RankingPage() {
              style={{ backgroundColor: 'var(--color-swu-bg)', backgroundImage: VETA }}>
             <Info size={13} className="mt-0.5 shrink-0 text-swu-accent-texto" />
             <span>
+              {sede !== null && 'Solo torneos de esta sede. '}
               {REGLA_DE[fuenteViva]}
-              {fuenteViva === 'todo' && '. Las amistosas cuentan solo si el rival las confirmó'}
-              {fuenteViva === 'torneo' && '. Las amistosas no entran acá'}.
-              {sede !== null && ' En el ranking de una sede solo cuentan sus torneos: una amistosa no se juega en ninguna tienda.'}
+              {fuenteViva === 'todo' && '. Las amistosas cuentan solo si el rival las confirmó'}.
             </span>
           </p>
 
-          {error && (
-            <p className="rounded-xl border border-swu-amber/40 bg-swu-amber/10 px-3 py-2 text-[12px] text-swu-amber">
-              {error}
-            </p>
-          )}
+          {estadoConsulta}
 
           {!cargando && vista.length === 0 && !error && (
             <div className="clip-placa p-px" style={{ backgroundColor: CANTO_NEUTRO }}>
@@ -371,8 +390,9 @@ export function RankingPage() {
           )}
           {miId && !mio && !cargando && vista.length > 0 && (
             <p className="rounded-xl border border-swu-border bg-swu-surface/60 px-3 py-2.5 text-[11px] text-swu-muted">
-              Todavía no aparecés: el ranking cuenta torneos y amistosas confirmadas. Anotá una
-              partida en Amistosas y pedile a tu rival que la confirme.
+              {fuenteViva === 'torneo'
+                ? 'Todavía no tenés resultados de torneos con estos filtros.'
+                : 'Todavía no aparecés con estos filtros. Para sumar en amistosas, pedile a tu rival que confirme el marcador.'}
             </p>
           )}
         </>
@@ -390,6 +410,10 @@ export function RankingPage() {
            </div>
           </div>
 
+          {estadoConsulta}
+          {!cargando && !error && progreso.length === 0 && (
+            <p className="py-5 text-center text-sm text-swu-muted">Todavía no hay progreso registrado.</p>
+          )}
           <div className="space-y-1.5">
             {progreso.map((p, i) => (
               <div

@@ -5045,3 +5045,11 @@ El listado de caseros lee la tabla de Dexie y ordena por `updatedAt` con respald
 `publicar_torneo_casero(jsonb)` exige un operador y recibe el acta al pulsar «Publicar en archivo y ranking». Comprueba jugadores y pareos, y escribe el evento, las rondas y la clasificación en una transacción. La función obtiene del marcador las victorias, derrotas y empates. El ranking vigente asigna 3 puntos por victoria y 1 por empate. El código estable identifica el torneo y una huella comprueba que los reintentos correspondan al mismo contenido y organizador. El evento nace con el reparto de premios cerrado. La aplicación comprueba la disponibilidad de la migración para que el organizador pueda consultar su archivo local incluso durante el despliegue.
 
 La regresión de Dexie está en `scripts/torneos-caseros-archivo.test.mts`. La prueba de publicación con permisos, invitados, puntos, reintentos y reversión al fallar está en `scripts/publicar-torneo-casero.test.sql`.
+
+### 5aa. Agenda, comprobantes y filtros de clasificación (2026-12-15)
+
+`agendaTorneos.ts` decide la vigencia por día de El Salvador. Un evento activo sigue visible aunque pase la medianoche. Los abiertos sin fecha admiten inscripción. Los vencidos quedan en revisión y conservan sus datos. `joinOfficialEvent` vuelve a consultar el estado y la fecha antes de insertar, incluso para QR o código. Es una validación de interfaz y servicio cliente.
+
+`/torneos?t=mis-resultados` muestra los comprobantes de la cuenta activa. Archivo admite `q` y separa las actas locales de las clasificaciones publicadas. Un casero comparte los pareos de la ronda como texto. El enlace público se construye solo al disponer del código que devolvió la publicación.
+
+Cada cambio de sede, período, pestaña o recarga de Ranking identifica una consulta distinta. El filtro por fuente se calcula sobre esos datos. Progreso diferencia fallo de lista vacía. El historial de Amistosas marca un punto solo para quien ganó una partida confirmada.

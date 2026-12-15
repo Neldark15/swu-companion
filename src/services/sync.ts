@@ -522,8 +522,9 @@ export interface GlobalLeaderboardEntry {
   unlockedAchievements: string[]
 }
 
-export async function getGlobalLeaderboard(countryFilter?: string): Promise<GlobalLeaderboardEntry[]> {
-  if (!isSupabaseReady()) return []
+/** Una lista vacía indica una consulta sin registros. Un fallo devuelve null. */
+export async function getGlobalLeaderboard(countryFilter?: string): Promise<GlobalLeaderboardEntry[] | null> {
+  if (!isSupabaseReady()) return null
   try {
     const { data, error } = await supabase
       .from('profiles')
@@ -540,7 +541,7 @@ export async function getGlobalLeaderboard(countryFilter?: string): Promise<Glob
       `)
       .order('name')
 
-    if (error || !data) return []
+    if (error || !data) return null
 
     return data
       .filter((row: Record<string, unknown>) => {
@@ -573,7 +574,7 @@ export async function getGlobalLeaderboard(countryFilter?: string): Promise<Glob
         b.xp - a.xp
       )
   } catch {
-    return []
+    return null
   }
 }
 

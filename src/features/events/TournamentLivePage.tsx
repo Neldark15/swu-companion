@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import {
   ChevronLeft, Play, Check, Trophy, Users, BarChart3,
   AlertCircle, Share2, GitBranch, Link2, Swords,
 } from 'lucide-react'
 import { Badge } from '../../components/ui/Badge'
+import { Button } from '../../components/ui/Button'
 import { EventShareSheet } from './EventShareSheet'
 import { ArchivoTorneoCasero } from './ArchivoTorneoCasero'
 import { useAuth } from '../../hooks/useAuth'
@@ -37,7 +38,11 @@ export function TournamentLivePage() {
 function TorneoEnEsteDispositivo({ id, perfil, usuario }: {
   id?: string; perfil: string | null; usuario?: string
 }) {
-  const navigate = useNavigate()
+  const { state } = useLocation()
+  const desdeArchivo = state?.desdeArchivo === true
+  const filtro = typeof state?.busqueda === 'string' && state.busqueda ? `&q=${encodeURIComponent(state.busqueda)}` : ''
+  const destino = desdeArchivo ? `/torneos?t=archivo${filtro}` : '/torneos?t=proximos'
+  const volver = desdeArchivo ? 'Volver al archivo' : 'Volver a torneos'
   const [tournament, setTournament] = useState<Tournament | null>(null)
   const [loading, setLoading] = useState(true)
   const [falloLectura, setFalloLectura] = useState(false)
@@ -308,15 +313,18 @@ function TorneoEnEsteDispositivo({ id, perfil, usuario }: {
         <AlertCircle size={32} className="mx-auto text-swu-red-texto mb-2" />
         <p className="text-swu-text font-bold">{falloLectura ? 'No se pudo leer el torneo en este dispositivo.' : 'Torneo no encontrado'}</p>
         {falloLectura && <button type="button" className="block mx-auto min-h-11 text-swu-accent-texto" onClick={() => void loadTournament()}>Reintentar</button>}
-        <button onClick={() => navigate('/events')} className="mt-3 text-sm text-swu-accent-texto">
-          Volver a Eventos
-        </button>
+        <Link to={destino} className="inline-flex min-h-11 items-center mt-3 text-sm text-swu-accent-texto">
+          {volver}
+        </Link>
       </div>
     )
   }
 
   const currentRound = tournament.rounds[tournament.rounds.length - 1]
   const isFinished = tournament.status === 'finished'
+  const canShare = isFinished
+    ? !!tournament.codigoArchivo
+    : tournament.status === 'active' && !!currentRound?.pairings.length
 
   // ─── Determine if next round can start ────────────────────
   let canStartNext = false
@@ -355,14 +363,14 @@ function TorneoEnEsteDispositivo({ id, perfil, usuario }: {
 
   return (
     <div className="p-4 lg:p-6 space-y-4 pb-8 lg:pb-8 max-w-5xl mx-auto">
-      <button onClick={() => navigate('/events')} className="flex items-center gap-1 text-sm text-swu-muted">
-        <ChevronLeft size={18} /> Eventos
-      </button>
+      <Link to={destino} className="inline-flex min-h-11 items-center gap-1 text-sm text-swu-muted hover:text-swu-text">
+        <ChevronLeft size={18} aria-hidden /> {volver}
+      </Link>
 
       {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h2 className="text-lg font-bold text-swu-text">{tournament.name}</h2>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold text-swu-text break-words">{tournament.name}</h2>
           <p className="text-xs text-swu-muted">
             {tournament.format.toUpperCase()} · {tournament.matchType.toUpperCase()} · {tournament.players.length} jugadores
             {isElimination && ' · Eliminación'}
@@ -373,26 +381,23 @@ function TorneoEnEsteDispositivo({ id, perfil, usuario }: {
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2">
-          {!isFinished && (
-            <button
-              onClick={() => setShowShareSheet(true)}
-              className="w-9 h-9 rounded-lg bg-swu-accent/10 flex items-center justify-center active:bg-swu-accent/20 transition-colors"
-              title="Compartir evento"
-            >
-              <Share2 size={16} className="text-swu-accent-texto" />
-            </button>
-          )}
-          {isFinished ? (
-            <Badge variant="default">FINALIZADO</Badge>
-          ) : (
-            <Badge variant="green">ACTIVO</Badge>
-          )}
-        </div>
+        {isFinished ? (
+          <Badge variant="default">FINALIZADO</Badge>
+        ) : (
+          <Badge variant="green">ACTIVO</Badge>
+        )}
       </div>
 
       {isFinished && <ArchivoTorneoCasero usuario={usuario} torneo={tournament}
         alPublicar={codigo => setTournament(t => t ? { ...t, codigoArchivo: codigo } : t)} />}
+
+      {canShare && (
+        <Button type="button" aria-haspopup="dialog" onClick={() => setShowShareSheet(true)}
+          className="w-full sm:w-auto">
+          <Share2 size={16} aria-hidden className="text-swu-accent-texto" />
+          {isFinished ? 'Compartir clasificación' : `Compartir pareos · Ronda ${currentRound.number}`}
+        </Button>
+      )}
 
       {/* Tabs */}
       <div className="flex bg-swu-surface rounded-xl border border-swu-border overflow-hidden">
@@ -419,7 +424,7 @@ function TorneoEnEsteDispositivo({ id, perfil, usuario }: {
             <div className="text-center py-8">
               <Trophy size={40} className="mx-auto text-swu-amber/40 mb-3" />
               <p className="text-sm text-swu-muted">
-                Torneo listo. Inicie la primera ronda.
+                Iniciá la primera ronda para ver y compartir los pareos.
               </p>
             </div>
           ) : (
@@ -454,8 +459,9 @@ function TorneoEnEsteDispositivo({ id, perfil, usuario }: {
                             hasResult || isBye ? 'border-swu-border' : 'border-swu-amber/40 active:bg-swu-amber/5'
                           }`}
                         >
+                          {!isBye && <span className="block mb-1 text-xs text-swu-muted">Mesa {pi + 1}</span>}
                           <div className="flex items-center justify-between">
-                            <div className="flex-1">
+                            <div className="flex-1 min-w-0 [overflow-wrap:anywhere]">
                               <p className={`text-sm font-bold flex items-center gap-1 ${pairing.result?.winnerId === pairing.player1Id ? 'text-swu-green' : 'text-swu-text'}`}>
                                 {getPlayerLinked(pairing.player1Id) && <Link2 size={10} className="text-swu-green flex-shrink-0" />}
                                 {getPlayerName(pairing.player1Id)}
@@ -474,7 +480,7 @@ function TorneoEnEsteDispositivo({ id, perfil, usuario }: {
                               )}
                             </div>
 
-                            <div className="flex-1 text-right">
+                            <div className="flex-1 min-w-0 text-right [overflow-wrap:anywhere]">
                               <p className={`text-sm font-bold flex items-center justify-end gap-1 ${pairing.result?.winnerId === pairing.player2Id ? 'text-swu-green' : isBye ? 'text-swu-muted' : 'text-swu-text'}`}>
                                 {isBye ? 'BYE' : getPlayerName(pairing.player2Id)}
                                 {getPlayerLinked(pairing.player2Id) && <Link2 size={10} className="text-swu-green flex-shrink-0" />}
@@ -635,10 +641,9 @@ function TorneoEnEsteDispositivo({ id, perfil, usuario }: {
       )}
 
       {/* Share Sheet */}
-      {showShareSheet && tournament && (
+      {showShareSheet && canShare && (
         <EventShareSheet
-          eventCode={tournament.eventCode || tournament.id.slice(0, 8).toUpperCase()}
-          eventName={tournament.name}
+          tournament={tournament}
           onClose={() => setShowShareSheet(false)}
         />
       )}

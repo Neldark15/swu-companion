@@ -1,30 +1,12 @@
 /**
- * AMISTOSAS — el historial de los duelos que no cuentan para nada.
- *
- * Y que no cuenten es el punto. La app ya lleva el ranking, el XP, los logros
- * y los torneos; lo que no llevaba era el registro de las partidas que se
- * juegan de verdad: las de la mesa del sábado, las de probar un mazo nuevo,
- * las que se juegan esperando a que llegue el resto. Esas quedaban en la
- * memoria de nadie.
- *
- * Los datos existen desde que existe el Contador —`duelos_amistosos` tiene
- * filas desde el 9 de agosto— pero solo se veían dentro de un panel plegable
- * del propio Contador, que es la última pantalla donde uno los buscaría.
- *
- * ── Lo que esta pantalla se niega a hacer ────────────────────────────
- *
- * · No convierte 0-0 en «empate». De los duelos que hay hoy, casi todos están
- *   en 0-0 porque se usó el Contador para llevar la VIDA y nadie marcó quién
- *   ganó. Decir «empate» sería inventar un resultado.
- * · No muestra `rondas`: el Contador lo reinicia a 1 en cada juego, así que no
- *   es la duración del duelo.
- * · No da XP ni toca el ranking. La tabla no tiene triggers y esta pantalla
- *   tampoco los invoca.
+ * AMISTOSAS — historial de duelos privados y confirmados.
+ * El ranking general suma un punto por victoria confirmada. Un marcador
+ * 0–0 significa que no se anotó el resultado y se muestra sin puntos.
  */
 
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ChevronLeft, Swords, Plus, RefreshCw, Search, X, Trophy } from 'lucide-react'
+import { ChevronLeft, Swords, Plus, RefreshCw, Search, X, Trophy, CheckCircle2, Clock3, XCircle, UserRoundMinus } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
@@ -36,7 +18,7 @@ import { fechaCorta } from '../../services/horaSV'
 import { ensureCards } from '../../services/swuApi'
 import {
   listarAmistosas, agruparCaraACara, rankingAmistosas, winrateAmistosas,
-  type DueloVisto, type CaraACara, type FilaRankingAmistosas,
+  type DueloVisto, type CaraACara, type FilaRankingAmistosas, type Resultado,
 } from '../../services/amistosas'
 import { RegistrarAmistosa } from './RegistrarAmistosa'
 import { PorConfirmar } from './PorConfirmar'
@@ -87,6 +69,29 @@ function LadoCarta({
   )
 }
 
+function EstadoDuelo({ duelo }: { duelo: DueloVisto }) {
+  const estado = {
+    confirmada: {
+      icono: CheckCircle2,
+      texto: duelo.resultado === 'gane' ? 'Confirmada · +1 punto' : 'Confirmada · 0 puntos',
+      color: duelo.resultado === 'gane' ? 'text-swu-green' : 'text-swu-muted',
+    },
+    pendiente: {
+      icono: Clock3,
+      texto: duelo.laAnoteYo ? 'Pendiente de tu rival' : 'Pendiente de tu confirmación',
+      color: 'text-swu-amber',
+    },
+    rechazada: { icono: XCircle, texto: 'Rechazada · 0 puntos', color: 'text-swu-muted' },
+    sin_rival: { icono: UserRoundMinus, texto: 'Sin rival vinculado · 0 puntos', color: 'text-swu-muted' },
+  }[duelo.estado]
+  const Icono = estado.icono
+  return (
+    <p className={`mt-0.5 flex items-center gap-1.5 text-xs ${estado.color}`}>
+      <Icono aria-hidden size={13} className="shrink-0" /> {estado.texto}
+    </p>
+  )
+}
+
 function TarjetaDuelo({ d, indice }: { d: DueloVisto; indice: IndiceCartas | null }) {
   const r = RESULTADO[d.resultado]
   return (
@@ -99,31 +104,35 @@ function TarjetaDuelo({ d, indice }: { d: DueloVisto; indice: IndiceCartas | nul
         <span className="shrink-0 text-[10px] text-swu-muted">{fechaCorta(d.cuando)}</span>
       </div>
 
-      <div className="mb-2 flex items-center gap-2">
+      <div className="flex items-center gap-2">
         {/* 24 px era demasiado chico para reconocer a nadie de un vistazo, y
             sin anillo la fila era un círculo negro más. El anillo sale del id
             del rival —o de su nombre si no tiene cuenta— así que es el MISMO
             color en todas las pantallas. */}
         <Avatar
-          avatar={d.rival.avatar}
+          avatar={d.rival.avatar || d.rival.nombre.charAt(0).toUpperCase()}
           size={40}
           anillo={d.rival.perfilId ?? d.rival.nombre}
         />
-        {d.rival.perfilId
-          ? (
-            <Link to={`/u/${d.rival.perfilId}`} className="truncate text-[12px] font-bold text-swu-accent-texto">
-              {d.rival.nombre}
-            </Link>
-          )
-          // Sin perfil no hay a dónde ir: un enlace a /u/null sería un enlace roto.
-          : <span className="truncate text-[12px] font-bold text-swu-muted">{d.rival.nombre}</span>}
+        <div className="min-w-0 flex-1">
+          {d.rival.perfilId
+            ? (
+              <Link to={`/u/${d.rival.perfilId}`} className="block truncate text-sm font-bold text-swu-accent-texto">
+                {d.rival.nombre}
+              </Link>
+            )
+            : <span className="block truncate text-sm font-bold text-swu-text">{d.rival.nombre}</span>}
+          <EstadoDuelo duelo={d} />
+        </div>
       </div>
 
-      <div className="flex items-stretch gap-2">
-        <LadoCarta indice={indice} lider={d.yo.lider} base={d.yo.base} titulo="Vos" acento="text-swu-accent-texto" />
-        <div className="w-px shrink-0 bg-swu-border" />
-        <LadoCarta indice={indice} lider={d.rival.lider} base={d.rival.base} titulo={d.rival.nombre} acento="text-swu-amber" />
-      </div>
+      {(d.yo.lider || d.yo.base || d.rival.lider || d.rival.base) && (
+        <div className="mt-2 flex items-stretch gap-2">
+          <LadoCarta indice={indice} lider={d.yo.lider} base={d.yo.base} titulo="Vos" acento="text-swu-accent-texto" />
+          <div className="w-px shrink-0 bg-swu-border" />
+          <LadoCarta indice={indice} lider={d.rival.lider} base={d.rival.base} titulo={d.rival.nombre} acento="text-swu-amber" />
+        </div>
+      )}
     </li>
   )
 }
@@ -131,7 +140,7 @@ function TarjetaDuelo({ d, indice }: { d: DueloVisto; indice: IndiceCartas | nul
 function FilaCaraACara({ c }: { c: CaraACara }) {
   return (
     <li className="flex items-center gap-3 rounded-xl border border-swu-border bg-swu-surface p-3">
-      <Avatar avatar={c.avatar} size={48} anillo={c.rivalId ?? c.nombre} />
+      <Avatar avatar={c.avatar || c.nombre.charAt(0).toUpperCase()} size={48} anillo={c.rivalId ?? c.nombre} />
       <div className="min-w-0 flex-1">
         {c.rivalId
           ? <Link to={`/u/${c.rivalId}`} className="truncate text-[13px] font-bold text-swu-accent-texto">{c.nombre}</Link>
@@ -162,16 +171,26 @@ function FilaCaraACara({ c }: { c: CaraACara }) {
   )
 }
 
-/**
- * El ranking de las partidas de mesa.
- *
- * NO se titula «Ranking» a secas ni acá ni en la pestaña de al lado: el ranking
- * de la app es UNO —`/rank`— y ya cuenta estas amistosas a 1 punto. Este
- * responde otra pregunta. Este proyecto ya pagó tener 14 tablas de posiciones
- * sin nombre propio (§3c de CLAUDE.md), y la forma de no repetirlo es que cada
- * tabla diga de qué es y a dónde está la otra.
- */
-function TablaRanking({ filas }: { filas: FilaRankingAmistosas[] | null }) {
+// Se vuelve a montar tras confirmar o registrar, y al abrir la pestaña.
+function TablaRanking({ reintentar }: { reintentar: () => void }) {
+  const [resultado, setResultado] = useState<Resultado<FilaRankingAmistosas[]> | null>(null)
+  useEffect(() => {
+    let vivo = true
+    void rankingAmistosas().then(r => { if (vivo) setResultado(r) })
+    return () => { vivo = false }
+  }, [])
+
+  if (resultado && !resultado.ok) {
+    return (
+      <EmptyState
+        icon={<RefreshCw size={26} />}
+        title={resultado.mensaje}
+        action={<Button variant="secondary" onClick={reintentar}>Reintentar</Button>}
+      />
+    )
+  }
+
+  const filas = resultado?.datos ?? null
   if (filas === null) {
     return (
       <div className="space-y-2">
@@ -184,8 +203,8 @@ function TablaRanking({ filas }: { filas: FilaRankingAmistosas[] | null }) {
     return (
       <EmptyState
         icon={<Trophy size={26} />}
-        title="Todavía no hay nada que ordenar"
-        hint="Acá entran las amistosas que el rival CONFIRMÓ. Anotá una y pedile que la acepte: cuenta para los dos."
+        title="Todavía no hay amistosas confirmadas"
+        hint="Anotá una partida y pedile a tu rival que confirme el marcador."
       />
     )
   }
@@ -193,8 +212,7 @@ function TablaRanking({ filas }: { filas: FilaRankingAmistosas[] | null }) {
   return (
     <div className="space-y-2">
       <p className="px-1 text-[11px] leading-snug text-swu-muted">
-        Solo partidas de mesa que el rival confirmó. El ranking general de la app está en{' '}
-        <Link to="/rank" className="text-swu-cyan underline underline-offset-2">Ranking</Link>.
+        Solo amistosas confirmadas. El porcentaje muestra las victorias en partidas con marcador.
       </p>
 
       <ul className="divide-y divide-swu-border overflow-hidden rounded-xl bg-swu-surface">
@@ -206,7 +224,7 @@ function TablaRanking({ filas }: { filas: FilaRankingAmistosas[] | null }) {
                 <span className="w-5 shrink-0 text-center text-sm font-black tabular-nums text-swu-muted">
                   {i + 1}
                 </span>
-                <Avatar avatar={f.avatar} size={32} anillo={f.userId} />
+                <Avatar avatar={f.avatar || f.nombre.charAt(0).toUpperCase()} size={32} anillo={f.userId} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-bold text-swu-text">{f.nombre}</span>
                   <span className="block text-[11px] text-swu-muted tabular-nums">
@@ -249,7 +267,6 @@ export function AmistosasPage() {
    * en memoria (tope 100), así que una consulta por tecleo sería tráfico por
    * nada y además parpadearía. */
   const [busca, setBusca] = useState('')
-  const [ranking, setRanking] = useState<FilaRankingAmistosas[] | null>(null)
   /** Se sube para forzar otra consulta: reintentar, o volver de guardar. */
   const [recarga, setRecarga] = useState(0)
 
@@ -274,17 +291,11 @@ export function AmistosasPage() {
     return () => { vivo = false }
   }, [miId, recarga])
 
-  /* El ranking se pide solo al abrir SU pestaña: es una consulta al servidor y
-   * la mayoría entra a ver su historial, no la tabla. */
-  useEffect(() => {
-    if (pestana !== 'ranking' || ranking !== null) return
-    let vivo = true
-    void (async () => {
-      const r = await rankingAmistosas()
-      if (vivo) setRanking(r.ok ? r.datos : [])
-    })()
-    return () => { vivo = false }
-  }, [pestana, ranking])
+  function actualizar() {
+    setDuelos(null)
+    setFallo(null)
+    setRecarga(n => n + 1)
+  }
 
   // El arte se resuelve contra la base local. Va aparte de los duelos: si la
   // base de cartas todavía no bajó, el historial igual se lee — sale sin arte,
@@ -322,21 +333,25 @@ export function AmistosasPage() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-3 p-4 pb-10">
       <header className="flex items-center gap-2">
-        <button onClick={() => navigate(-1)} aria-label="Volver" className="rounded-lg p-1 text-swu-muted hover:text-swu-text">
+        <button onClick={() => navigate(-1)} aria-label="Volver" className="grid size-11 shrink-0 place-items-center rounded-lg text-swu-muted hover:text-swu-text">
           <ChevronLeft size={20} />
         </button>
         <div className="min-w-0 flex-1">
           <h2 className="text-lg font-black tracking-tight text-swu-text">Amistosas</h2>
-          <p className="text-[10px] font-mono uppercase tracking-wider text-swu-muted">
-            Partidas entre amigos · no cuentan para el ranking
+          <p className="text-xs leading-relaxed text-swu-muted">
+            <strong className="text-swu-green">+1 por victoria confirmada</strong> en el{' '}
+            <Link to="/rank" className="whitespace-nowrap text-swu-accent-texto underline underline-offset-2">ranking general</Link>.
           </p>
         </div>
+        <button onClick={actualizar} aria-label="Actualizar amistosas" className="grid size-11 shrink-0 place-items-center rounded-xl border border-swu-border text-swu-muted hover:text-swu-text">
+          <RefreshCw size={16} className={duelos === null ? 'motion-safe:animate-spin' : ''} />
+        </button>
       </header>
 
       {/* Lo que ESPERA MI RESPUESTA va arriba de todo: es lo único de esta
           pantalla donde alguien más está esperando algo mío. Se dibuja sola
           solo si hay algo; con la bandeja vacía no ocupa ni un píxel. */}
-      <PorConfirmar miId={miId} alCambiar={() => setRecarga(n => n + 1)} />
+      <PorConfirmar miId={miId} recarga={recarga} alCambiar={actualizar} />
 
       <Button variant="primary" block onClick={() => setRegistrando(true)}>
         <Plus size={15} /> Registrar partida
@@ -381,23 +396,23 @@ export function AmistosasPage() {
         </div>
       )}
 
-      {duelos === null && (
+      {pestana !== 'ranking' && duelos === null && (
         <div className="space-y-2">
           {[0, 1, 2].map(i => <div key={i} className="h-28 animate-pulse rounded-xl bg-swu-surface" />)}
         </div>
       )}
 
       {/* Un fallo de red NO se puede ver igual que «todavía no jugaste». */}
-      {duelos !== null && fallo && (
+      {pestana !== 'ranking' && duelos !== null && fallo && (
         <EmptyState
           icon={<RefreshCw size={26} />}
           title="No se pudieron cargar los duelos"
           hint={fallo}
-          action={<Button variant="secondary" onClick={() => setRecarga(n => n + 1)}>Reintentar</Button>}
+          action={<Button variant="secondary" onClick={actualizar}>Reintentar</Button>}
         />
       )}
 
-      {duelos !== null && !fallo && duelos.length === 0 && (
+      {pestana !== 'ranking' && duelos !== null && !fallo && duelos.length === 0 && (
         <EmptyState
           icon={<Swords size={26} />}
           title="Todavía no hay duelos amistosos"
@@ -435,7 +450,7 @@ export function AmistosasPage() {
         )
       )}
 
-      {pestana === 'ranking' && <TablaRanking filas={ranking} />}
+      {pestana === 'ranking' && <TablaRanking key={recarga} reintentar={actualizar} />}
 
       <Sheet open={registrando} onClose={() => setRegistrando(false)} title="Registrar partida">
         {miId
@@ -443,7 +458,7 @@ export function AmistosasPage() {
             <RegistrarAmistosa
               miId={miId}
               onCancelar={() => setRegistrando(false)}
-              onListo={() => { setRegistrando(false); setRecarga(n => n + 1) }}
+              onListo={() => { setRegistrando(false); actualizar() }}
             />
           )
           : <p className="text-[13px] text-swu-muted">Iniciá sesión para anotar duelos.</p>}
