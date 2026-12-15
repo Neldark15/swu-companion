@@ -230,32 +230,44 @@ export function CalculadoraPage({ modoInicial }: { modoInicial?: ModoCalculadora
 
     {configurando ? <div className="calc-configuracion">
       <div className="calc-presentacion">
-        <div className="calc-eyebrow"><i /> MODO CASUAL · EN TU DISPOSITIVO</div>
+        <div className="calc-eyebrow"><i /> CONTADOR DE VIDA</div>
         <h1>Tu mesa.<br /><span>Otra dimensión.</span></h1>
         <p>Las cartas sobre la mesa.<br />Toda la energía del juego, en tu pantalla.</p>
         <div className="calc-demo" style={{ '--jugador': COLORES[0] } as CSSProperties} aria-hidden="true"><Reactor vida={30} maxVida={30} /></div>
         <span className="calc-demo-leyenda"><Sparkles size={14} /> DAÑO, LUZ Y ENERGÍA EN CADA TOQUE</span>
       </div>
       <form className="calc-preparar" onSubmit={e => { e.preventDefault(); if (mesa) setPanel('nueva'); else empezar() }}>
-        <div className="calc-form-titulo"><span>01 / CONFIGURÁ LA MESA</span>{mesa && <button type="button" onClick={() => setConfigurando(false)}>Reanudar <ArrowRight size={14} /></button>}</div>
-        <div className="calc-modos">
-          <button type="button" aria-pressed={modo === 'premier'} onClick={() => setModo('premier')}><Swords size={22} /><strong>Premier</strong><span>Duelo · 2 jugadores</span>{modo === 'premier' && <Check size={14} />}</button>
-          <button type="button" aria-pressed={modo === 'twin-suns'} onClick={() => setModo('twin-suns')}><Users size={22} /><strong>Twin Suns</strong><span>Mesa · 3 o 4 jugadores</span>{modo === 'twin-suns' && <Check size={14} />}</button>
+        <div className="calc-ajustes-mesa">
+          <nav className="calc-tipos" aria-label="Tipo de partida">
+            <div aria-current="page">
+              <strong>Casual <Check size={16} aria-hidden /></strong>
+              <span>La mesa se guarda en este dispositivo. Sin cuenta ni puntos de ranking.</span>
+            </div>
+            <Link to="/contador/registrado">
+              <strong>Duelo registrado <ChevronRight size={16} aria-hidden /></strong>
+              <span>Con tu cuenta guardás el resultado en Amistosas. +1 por victoria confirmada.</span>
+            </Link>
+          </nav>
+          <div className="calc-form-titulo"><h2>Configurá la mesa</h2>{mesa && <button type="button" onClick={() => setConfigurando(false)}>Reanudar <ArrowRight size={14} /></button>}</div>
+          <div className="calc-modos">
+            <button type="button" aria-pressed={modo === 'premier'} onClick={() => setModo('premier')}><Swords size={22} /><strong>Premier</strong><span>2 jugadores</span>{modo === 'premier' && <Check size={14} />}</button>
+            <button type="button" aria-pressed={modo === 'twin-suns'} onClick={() => setModo('twin-suns')}><Users size={22} /><strong>Twin Suns</strong><span>3 o 4 jugadores</span>{modo === 'twin-suns' && <Check size={14} />}</button>
+          </div>
+          {modo === 'twin-suns' && <div className="calc-cuantos"><span>Jugadores en la mesa</span>{([3, 4] as const).map(n => <button key={n} type="button" aria-pressed={cuantos === n} onClick={() => setCuantos(n)}>{n}</button>)}</div>}
+          <div className="calc-campos-cabecera"><span>JUGADORES</span><span>VIDA INICIAL</span></div>
+          <div className="calc-jugadores-form">{jugadores.slice(0, total).map((j, i) => <div className="calc-preparacion-jugador" key={i} style={{ '--jugador': COLORES[i] } as CSSProperties}><NombreJugadorCalculadora indice={i} nombre={j.nombre} onNombre={nombre => cambiarJugador(i, 'nombre', nombre)}>
+            <label><Shield size={14} /><input aria-label={`Vida inicial del jugador ${i + 1}`} type="number" inputMode="numeric" min={1} max={999} step={1} required readOnly={Boolean(j.base)} value={j.maxVida} onChange={e => cambiarJugador(i, 'maxVida', e.target.value)} /></label>
+          </NombreJugadorCalculadora><button type="button" className="calc-elegir-base" aria-label={`Elegir base del jugador ${i + 1}`} onClick={() => setBasePara(i)}>
+            {j.base ? <CardImage src={j.base.imagen} alt="" orientacion="apaisada" relleno={false} className="calc-base-miniatura" /> : <Shield size={20} />}
+            <span><strong>{j.base?.nombre ?? 'Elegir una base'}</strong><small>{j.base ? `${j.base.vidaImpresa} de vida impresa${modo === 'premier' && j.base.usaFuerza ? ' · Fuerza' : ''} · Cambiar` : 'Usar su imagen y vida impresa'}</small></span><ChevronRight size={15} />
+          </button></div>)}</div>
+          <p className="calc-ayuda">Buscá usuarios con 2 letras o usá un nombre libre.</p>
+          {modo === 'premier' && jugadores.slice(0, 2).some(j => j.base?.usaFuerza) && <p className="calc-ayuda">Tu ficha de Fuerza aparece junto a la vida. Tocala para crearla cuando una carta lo indique y otra vez para usarla. Se conserva entre rondas.</p>}
+          <button type="button" className="calc-opcion-linea" aria-pressed={opciones.enfrentados} onClick={() => opcion('enfrentados')}><Repeat2 size={18} /><span>Frente a frente<small>Girá los paneles de quienes están enfrente.</small></span><i className="calc-switch" /></button>
         </div>
-        {modo === 'twin-suns' && <div className="calc-cuantos"><span>Jugadores en la mesa</span>{([3, 4] as const).map(n => <button key={n} type="button" aria-pressed={cuantos === n} onClick={() => setCuantos(n)}>{n}</button>)}</div>}
-        <div className="calc-campos-cabecera"><span>JUGADORES</span><span>VIDA INICIAL</span></div>
-        <div className="calc-jugadores-form">{jugadores.slice(0, total).map((j, i) => <div className="calc-preparacion-jugador" key={i} style={{ '--jugador': COLORES[i] } as CSSProperties}><NombreJugadorCalculadora indice={i} nombre={j.nombre} onNombre={nombre => cambiarJugador(i, 'nombre', nombre)}>
-          <label><Shield size={14} /><input aria-label={`Vida inicial del jugador ${i + 1}`} type="number" inputMode="numeric" min={1} max={999} step={1} required readOnly={Boolean(j.base)} value={j.maxVida} onChange={e => cambiarJugador(i, 'maxVida', e.target.value)} /></label>
-        </NombreJugadorCalculadora><button type="button" className="calc-elegir-base" aria-label={`Elegir base del jugador ${i + 1}`} onClick={() => setBasePara(i)}>
-          {j.base ? <CardImage src={j.base.imagen} alt="" orientacion="apaisada" relleno={false} className="calc-base-miniatura" /> : <Shield size={20} />}
-          <span><strong>{j.base?.nombre ?? 'Elegir una base'}</strong><small>{j.base ? `${j.base.vidaImpresa} de vida impresa${modo === 'premier' && j.base.usaFuerza ? ' · Fuerza' : ''} · Cambiar` : 'Imagen y vida de tu carta'}</small></span><ChevronRight size={15} />
-        </button></div>)}</div>
-        <p className="calc-ayuda">Escribí al menos 2 letras para buscar jugadores de Holocron o usá un nombre libre. Al elegir una base se carga su vida impresa.</p>
-        {modo === 'premier' && jugadores.slice(0, 2).some(j => j.base?.usaFuerza) && <p className="calc-ayuda">Tu ficha de Fuerza aparece junto a la vida: tocala para crearla cuando una carta lo indique y otra vez para usarla. Se conserva entre rondas.</p>}
-        <button type="button" className="calc-opcion-linea" aria-pressed={opciones.enfrentados} onClick={() => opcion('enfrentados')}><Repeat2 size={18} /><span>Frente a frente<small>Girá los paneles de quienes están enfrente.</small></span><i className="calc-switch" /></button>
-        <div className="calc-inicio-fijo"><button className="calc-empezar" type="submit"><Zap size={19} /> ENCENDER LA MESA <ArrowRight size={19} /></button>
-        <div className="calc-nota"><Shield size={12} /> Sin cuenta · Guardado local · Sin puntos de ranking</div></div>
-        <Link className="calc-acceso-registrado" to="/contador/registrado"><History size={16} /><span>Duelo registrado<small>Partidas anteriores, Amistosas y Misiones</small></span><ChevronRight size={15} /></Link>
+        <div className="calc-inicio-fijo">
+          <button className="calc-empezar" type="submit"><Zap size={19} /> ENCENDER LA MESA <ArrowRight size={19} /></button>
+        </div>
       </form>
     </div> : mesa && <>
       <div className="calc-barra-ronda">
@@ -294,7 +306,7 @@ export function CalculadoraPage({ modoInicial }: { modoInicial?: ModoCalculadora
       <div className="calc-volumen"><label htmlFor="calc-volumen">Volumen de efectos <output>{opciones.volumen}%</output></label><input id="calc-volumen" aria-label="Volumen de efectos" type="range" min={0} max={100} step={5} value={opciones.volumen} disabled={!opciones.sonido} onChange={e => cambiarVolumen(Number(e.target.value))} /><button type="button" className="calc-secundario" disabled={!opciones.sonido || opciones.volumen === 0} onClick={() => pulso(false)}><Volume2 size={17} /> Probar sonido de daño</button></div>
       <p className="calc-ayuda">La preferencia de movimiento reducido de tu dispositivo siempre se respeta. La pantalla se mantiene encendida cuando tu navegador lo permite.</p>
       <button className="calc-secundario" onClick={() => { setPanel(null); setConfigurando(true) }}><RotateCcw size={17} /> Preparar otra partida</button>
-      <Link className="calc-acceso-registrado" to="/contador/registrado"><History size={16} /><span>Duelo registrado<small>Partidas anteriores, Amistosas y Misiones</small></span><ChevronRight size={15} /></Link>
+      <Link className="calc-acceso-registrado" to="/contador/registrado"><History size={16} /><span>Duelo registrado<small>Con tu cuenta guardás el resultado en Amistosas. +1 por victoria confirmada.</small></span><ChevronRight size={15} /></Link>
     </Dialogo>}
     {panel === 'nueva' && <Dialogo titulo="¿Encender una nueva mesa?" cerrar={() => setPanel(null)}><p>Esto reemplaza la partida guardada en este dispositivo y su registro.</p><button className="calc-empezar" onClick={empezar}>Empezar nueva partida <ArrowRight size={18} /></button><button className="calc-secundario" onClick={() => setPanel(null)}>Conservar la partida anterior</button></Dialogo>}
     {panel === 'revancha' && mesa && <Dialogo titulo="¿Jugamos la revancha?" cerrar={() => setPanel(null)}>

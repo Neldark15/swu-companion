@@ -88,6 +88,22 @@ export function MetaPage() {
       </div>
 
       <div className="max-w-lg lg:max-w-5xl mx-auto px-4 lg:px-6 py-4 space-y-4">
+        <SegmentedControl
+          label="Qué mirar"
+          adaptable
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'torneos', label: 'Torneos', icon: <Trophy size={13} aria-hidden /> },
+            { value: 'meta', label: 'Meta', icon: <BarChart3 size={13} aria-hidden /> },
+            { value: 'matchups', label: 'Matchups', icon: <Swords size={13} aria-hidden /> },
+            { value: 'nacional', label: 'SV', icon: <Flag size={13} aria-hidden /> },
+            // Lo que se juega FUERA de torneo. Es la única pestaña alimentada
+            // por la propia comunidad en vez de por una ingesta externa.
+            { value: 'amistosas', label: 'Mesa', icon: <Handshake size={13} aria-hidden /> },
+          ]}
+        />
+
         {/* Cabecera del snapshot. Solo en «Matchups», que es lo único que
             sigue saliendo de ese torneo: sobre los datos vivos del Meta,
             afirmar «543 jugadores» contradiría lo de abajo. */}
@@ -114,25 +130,6 @@ export function MetaPage() {
         </div>
         )}
 
-        <SegmentedControl
-          label="Qué mirar"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: 'torneos', label: 'Torneos', icon: <Trophy size={13} aria-hidden /> },
-            { value: 'meta', label: 'Meta', icon: <BarChart3 size={13} aria-hidden /> },
-            { value: 'matchups', label: 'Matchups', icon: <Swords size={13} aria-hidden /> },
-            // «SV» y no «Nacional»: con cuatro pestañas, a 360px de ancho la
-            // etiqueta larga rompía la fila. La bandera lleva el resto.
-            // El control ya no desborda —recorta— pero «Nacio…» no dice más que
-            // «SV», así que la etiqueta corta se queda por legible, no por miedo.
-            { value: 'nacional', label: 'SV', icon: <Flag size={13} aria-hidden /> },
-            // Lo que se juega FUERA de torneo. Es la única pestaña alimentada
-            // por la propia comunidad en vez de por una ingesta externa.
-            { value: 'amistosas', label: 'Mesa', icon: <Handshake size={13} aria-hidden /> },
-          ]}
-        />
-
         {/* Datos VIVOS. Reemplaza en números a la tabla del snapshot: aquel
             torneo describe un pool de cartas que el juego cerró el 16 de
             julio, y 53 de los 177 arquetipos de hoy tienen líderes que
@@ -145,8 +142,8 @@ export function MetaPage() {
         {view === 'matchups' && (
           <>
             <div>
-              <label className="text-xs text-swu-muted mb-1.5 block">Tu arquetipo</label>
-              <select
+              <label htmlFor="meta-arquetipo" className="text-xs text-swu-muted mb-1.5 block">Tu arquetipo</label>
+              <select id="meta-arquetipo"
                 value={selected ?? ''}
                 onChange={(e) => setSelected(e.target.value)}
                 className="w-full bg-swu-surface border border-swu-border rounded-xl px-3 py-2.5 text-sm text-swu-text"
@@ -191,7 +188,7 @@ export function MetaPage() {
                     className="w-full flex items-center gap-2 bg-swu-surface rounded-lg border border-swu-border px-3 py-2 text-left active:scale-[0.99] transition-transform"
                   >
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-semibold text-swu-text truncate">
+                      <p className="text-xs font-semibold leading-snug text-swu-text [overflow-wrap:anywhere]">
                         {rival?.leader ?? m.target}
                       </p>
                       <p className="text-[10px] text-swu-muted">{rival?.strategy}</p>

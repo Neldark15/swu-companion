@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState, useRef, useEffect, useCallback } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ChevronLeft,
   QrCode,
@@ -50,9 +50,16 @@ interface FoundEvent {
 }
 
 export function JoinEventPage() {
+  const [params] = useSearchParams()
+  const entrada = params.get('code')?.trim() ?? ''
+  const codigo = /^[a-z0-9]{4,8}$/i.test(entrada) ? entrada.toUpperCase() : ''
+  return <Unirse key={codigo} codigoInicial={codigo} />
+}
+
+function Unirse({ codigoInicial }: { codigoInicial: string }) {
   const navigate = useNavigate()
   const auth = useAuth()
-  const [code, setCode] = useState('')
+  const [code, setCode] = useState(codigoInicial)
   const [joinState, setJoinState] = useState<JoinState>('idle')
   const [scanState, setScanState] = useState<ScanState>('idle')
   const [foundEvent, setFoundEvent] = useState<FoundEvent | null>(null)
@@ -61,10 +68,6 @@ export function JoinEventPage() {
   const inputRef = useRef<HTMLInputElement>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const controlsRef = useRef<IScannerControls | null>(null)
-
-  useEffect(() => {
-    inputRef.current?.focus()
-  }, [])
 
   // Stop any active scanner on unmount
   useEffect(() => {
@@ -82,8 +85,7 @@ export function JoinEventPage() {
     setFoundEvent(null)
   }
 
-  const validateCode = async (overrideCode?: string) => {
-    const codeToCheck = overrideCode ?? code
+  const validateCode = useCallback(async (codeToCheck: string) => {
     if (codeToCheck.length < 4) return
     const actual = ++consulta.current
     setErrorInscripcion('')
@@ -115,7 +117,18 @@ export function JoinEventPage() {
     } catch {
       if (actual === consulta.current) setJoinState('not_found')
     }
-  }
+  }, [])
+
+  // Una invitación abre la vista previa. El alta sigue exigiendo un toque.
+  useEffect(() => {
+    if (!codigoInicial) {
+      inputRef.current?.focus()
+      return
+    }
+    let vigente = true
+    queueMicrotask(() => { if (vigente) void validateCode(codigoInicial) })
+    return () => { vigente = false }
+  }, [codigoInicial, validateCode])
 
   const joinEvent = async () => {
     if (!foundEvent || foundEvent.cierre || !auth.supabaseUser || joinState !== 'found') return
@@ -215,7 +228,7 @@ export function JoinEventPage() {
             onKeyDown={(e) => {
               if (e.key === 'Enter' && codeValid) {
                 if (joinState === 'found') joinEvent()
-                else if (joinState !== 'validating') validateCode()
+                else if (joinState !== 'validating') validateCode(code)
               }
             }}
           />
@@ -288,7 +301,7 @@ export function JoinEventPage() {
           </button>
         ) : (
           <button
-            onClick={() => validateCode()}
+            onClick={() => validateCode(code)}
             disabled={!codeValid || joinState === 'validating'}
             className={`w-full py-3.5 rounded-xl font-bold text-base transition-all flex items-center justify-center gap-2 ${
               codeValid

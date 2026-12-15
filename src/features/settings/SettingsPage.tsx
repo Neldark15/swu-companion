@@ -15,10 +15,10 @@
 
 import { useState, useEffect } from 'react'
 import {
-  ChevronLeft, Palette, Type, Vibrate, MessageSquare, Shield, Info,
-  Smartphone, Check, KeyRound, Eye, EyeOff, Zap, Layers, Brush, Frame, Lock, Languages,
+  ChevronLeft, Palette, Type, Vibrate, Cloud, HardDrive, Trophy, ArrowRight,
+  Check, KeyRound, Eye, EyeOff, Zap, Layers, Brush, Frame, Lock, Languages,
 } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { useIdioma, useT, type Idioma } from '../../services/i18n'
 import { useSettings, ACCENT_COLORS, ACCENT_LABELS } from '../../hooks/useSettings'
@@ -35,6 +35,7 @@ import { db } from '../../services/db'
 import { calculateLevel, type PlayerStats } from '../../services/gamification'
 import { TarjetaJugador } from '../profile/TarjetaJugador'
 import { PushNotificationToggle } from './components/PushNotificationToggle'
+import { PWAInstallCard } from '../home/components/PWAInstallCard'
 import { BotonActualizar } from './components/BotonActualizar'
 
 /** Las cuatro esquinas decorativas de los marcos ricos, como clases de posición. */
@@ -98,7 +99,19 @@ export function SettingsPage() {
   const t = useT()
   const idioma = useIdioma((s) => s.idioma)
   const cambiarIdioma = useIdioma((s) => s.cambiarIdioma)
-  const [showAbout, setShowAbout] = useState(false)
+  const { hash, key, pathname } = useLocation()
+  useEffect(() => {
+    // PageTransition lleva el contenedor al inicio al cambiar de ruta.
+    // Aplicar el destino cuando la sección ya está montada.
+    const id = pathname === '/settings/export' ? 'datos' : hash.slice(1)
+    const frame = requestAnimationFrame(() => {
+      const seccion = document.getElementById(`ajustes-${id || 'inicio'}`)
+      if (!seccion) return
+      seccion.focus({ preventScroll: true })
+      seccion.scrollIntoView({ block: 'start', behavior: 'instant' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [hash, key, pathname])
 
   useEffect(() => {
     let vivo = true
@@ -164,7 +177,7 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="p-4 lg:p-6 space-y-5 pb-8 lg:pb-8 max-w-5xl mx-auto">
+    <div id="ajustes-inicio" tabIndex={-1} className="p-4 lg:p-6 space-y-5 pb-8 lg:pb-8 max-w-5xl mx-auto outline-none">
       <button onClick={() => navigate(-1)} className="flex items-center gap-1 text-sm text-swu-muted">
         <ChevronLeft size={18} /> {t('Volver', 'Back')}
       </button>
@@ -198,7 +211,7 @@ export function SettingsPage() {
       </div>
 
       {/* Notifications */}
-      <div>
+      <div id="ajustes-avisos" tabIndex={-1} className="scroll-mt-4 outline-none">
         <p className="text-[10px] text-swu-muted uppercase tracking-wider font-bold mb-2 px-1">{t('Notificaciones', 'Notifications')}</p>
         <PushNotificationToggle />
         {/* Actualizar la app. Va junto a las notificaciones y no enterrado
@@ -210,7 +223,7 @@ export function SettingsPage() {
       </div>
 
       {/* ── Apariencia: lo que repinta la app ENTERA ── */}
-      <div>
+      <div id="ajustes-apariencia" tabIndex={-1} className="scroll-mt-4 outline-none">
         <p className="text-[10px] text-swu-muted uppercase tracking-wider font-bold mb-2 px-1">Apariencia</p>
         <div className="bg-swu-surface rounded-2xl overflow-hidden">
           {/* Accent Color Picker */}
@@ -532,63 +545,54 @@ export function SettingsPage() {
         </div>
       )}
 
-      {/* App Info */}
-      <div>
-        <p className="text-[10px] text-swu-muted uppercase tracking-wider font-bold mb-2 px-1">Aplicación</p>
-        <div className="bg-swu-surface rounded-2xl overflow-hidden">
-          <button
-            onClick={() => setShowAbout(!showAbout)}
-            className="w-full p-4 flex items-center gap-3 active:bg-swu-bg transition-colors"
-          >
-            <Info size={20} className="text-swu-accent-texto" />
-            <span className="flex-1 text-left text-sm font-medium text-swu-text">Acerca de</span>
-            <ChevronLeft size={16} className={`text-swu-muted transition-transform ${showAbout ? '-rotate-90' : ''}`} />
-          </button>
-
-          {showAbout && (
-            <div className="border-t border-swu-border px-4 py-3 space-y-2">
-              <div className="flex justify-between text-xs">
-                <span className="text-swu-muted">Versión</span>
-                <span className="text-swu-text font-mono">1.0.0</span>
-              </div>
-              <div className="flex justify-between text-xs">
-                <span className="text-swu-muted">Plataforma</span>
-                <span className="text-swu-text font-mono">PWA</span>
-              </div>
-              <p className="text-[10px] text-swu-muted pt-1">
-                Todos los datos se sincronizan automáticamente con su cuenta en la nube.
-              </p>
+      <section id="ajustes-datos" aria-labelledby="titulo-datos" tabIndex={-1} className="scroll-mt-4 space-y-3 outline-none">
+        <h3 id="titulo-datos" className="text-base font-bold text-swu-text">{t('Datos y sincronización', 'Data and sync')}</h3>
+        <div className="divide-y divide-swu-border rounded-2xl border border-swu-border bg-swu-surface">
+          <div className="flex gap-3 p-4">
+            <HardDrive size={20} className="shrink-0 text-swu-cyan" aria-hidden />
+            <div>
+              <h4 className="text-sm font-semibold text-swu-text">{t('En este dispositivo', 'On this device')}</h4>
+              <p className="mt-1 text-sm text-swu-muted">{t(
+                'El Contador casual y las actas de torneos caseros quedan en este navegador. Si borrás los datos del sitio, podés perderlos.',
+                'Casual games and home tournament records stay in this browser. Clearing site data can erase them.',
+              )}</p>
             </div>
-          )}
-
-          <div className="border-t border-swu-border" />
-
-          <button className="w-full p-4 flex items-center gap-3 active:bg-swu-bg transition-colors">
-            <Smartphone size={20} className="text-swu-muted" />
-            <div className="flex-1 text-left">
-              <span className="text-sm font-medium text-swu-text block">Instalar App</span>
-              <span className="text-[10px] text-swu-muted">Agregue al inicio para acceso rápido</span>
+          </div>
+          <div className="flex gap-3 p-4">
+            <Cloud size={20} className="shrink-0 text-swu-green" aria-hidden />
+            <div>
+              <h4 className="text-sm font-semibold text-swu-text">{t('Con tu cuenta', 'With your account')}</h4>
+              <p className="mt-1 text-sm text-swu-muted">{t(
+                'Con sesión e internet, podés sincronizar tu colección y tus mazos. Antes de cambiar de dispositivo, verificá que el mazo se haya guardado en tu cuenta.',
+                'Sign in and connect to the internet to sync your collection and decks. Check that your deck has synced before switching devices.',
+              )}</p>
+              {auth.currentProfile && (
+                <Link to="/collection?panel=gestion" className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-swu-accent-texto">
+                  {t('Importar o exportar mi colección', 'Import or export my collection')} <ArrowRight size={16} aria-hidden />
+                </Link>
+              )}
             </div>
-          </button>
-
-          <div className="border-t border-swu-border" />
-
-          <button className="w-full p-4 flex items-center gap-3 active:bg-swu-bg transition-colors">
-            <MessageSquare size={20} className="text-swu-muted" />
-            <span className="text-sm font-medium text-swu-text">Feedback</span>
-          </button>
-
-          <div className="border-t border-swu-border" />
-
-          <button className="w-full p-4 flex items-center gap-3 active:bg-swu-bg transition-colors">
-            <Shield size={20} className="text-swu-muted" />
-            <span className="text-sm font-medium text-swu-text">Legal / Privacidad</span>
-          </button>
+          </div>
+          <div className="flex gap-3 p-4">
+            <Trophy size={20} className="shrink-0 text-swu-amber" aria-hidden />
+            <div>
+              <h4 className="text-sm font-semibold text-swu-text">{t('Archivo y ranking', 'Archive and ranking')}</h4>
+              <p className="mt-1 text-sm text-swu-muted">{t(
+                'El comprobante guarda tu resultado individual. Para que el torneo casero sume al ranking, el organizador debe publicar la clasificación completa desde el equipo donde jugó.',
+                'A personal result records your placing. For a home tournament to count in the ranking, its organizer must publish the full standings from the original device.',
+              )}</p>
+              <Link to="/torneos?t=archivo" className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-swu-accent-texto">
+                {t('Ver Archivo', 'View archive')} <ArrowRight size={16} aria-hidden />
+              </Link>
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
+      <PWAInstallCard />
 
-      <p className="text-[11px] text-swu-muted text-center pt-2">
-        HOLOCRON SWU v1.0.0 · Fan-made · No afiliado a FFG/Lucasfilm/Disney
+      <p className="text-xs text-swu-muted text-center pt-2">
+        <strong className="block text-swu-text">{t('Acerca de HOLOCRON SWU', 'About HOLOCRON SWU')}</strong>
+        {t('Proyecto de fans sin afiliación a FFG, Lucasfilm ni Disney.', 'Fan project unaffiliated with FFG, Lucasfilm or Disney.')}
       </p>
     </div>
   )

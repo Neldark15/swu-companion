@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from 'react-router-dom'
+import { rutaDeIngreso } from '../features/profile/accesoPerfil'
 import { useAuth } from '../hooks/useAuth'
 import { HolocronLoader } from './PageTransition'
 import { Shield, UserPlus, Sparkles, Swords, Trophy, Target, Gift } from 'lucide-react'
@@ -98,13 +99,11 @@ export function AuthGate({ children, motivo }: AuthGateProps) {
             El hash NO viaja: ahí es donde Supabase deja el token del correo de
             recuperación (gotcha 2w), y eso no se copia a ningún lado. */}
         <button
-          onClick={() => navigate(
-            `/profile?next=${encodeURIComponent(location.pathname + location.search)}`,
-          )}
+          onClick={() => navigate(rutaDeIngreso(location))}
           className="w-full py-3 rounded-xl bg-swu-accent text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-95 transition-transform"
         >
           <UserPlus size={16} />
-          Crear Cuenta / Iniciar Sesión
+          Iniciar sesión o crear cuenta
         </button>
 
         <p className="text-[10px] text-swu-muted">

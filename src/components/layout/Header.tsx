@@ -8,9 +8,9 @@ import { MoreNav } from './MoreNav'
 
 const menuItems = [
   { label: 'Configuración', path: '/settings' },
-  { label: 'Exportar / Importar', path: '/settings/export' },
-  { label: 'Feedback', path: '/settings/feedback' },
-  { label: 'Legal / Privacidad', path: '/settings/legal' },
+  { label: 'Notificaciones y actualizaciones', path: '/settings#avisos' },
+  { label: 'Apariencia', path: '/settings#apariencia' },
+  { label: 'Datos y sincronización', path: '/settings#datos' },
 ]
 
 /* Maps route to a page title for desktop breadcrumb */
@@ -50,8 +50,19 @@ export function Header() {
     const handler = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpen(false)
     }
-    if (open) document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
+    const cerrar = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false)
+        menuRef.current?.querySelector('button')?.focus()
+      }
+    }
+    if (!open) return
+    document.addEventListener('mousedown', handler)
+    document.addEventListener('keydown', cerrar)
+    return () => {
+      document.removeEventListener('mousedown', handler)
+      document.removeEventListener('keydown', cerrar)
+    }
   }, [open])
 
   const isHome = location.pathname === '/'
@@ -114,12 +125,12 @@ export function Header() {
         </button>
 
         {open && (
-          <div className="absolute right-0 top-full mt-2 w-52 bg-swu-surface rounded-2xl overflow-hidden animate-in fade-in slide-in-from-top-2">
+          <div className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-swu-border bg-swu-surface shadow-xl overflow-hidden animate-in fade-in slide-in-from-top-2">
             {menuItems.map((item) => (
               <button
                 key={item.path}
                 onClick={() => { navigate(item.path); setOpen(false) }}
-                className="w-full text-left px-4 py-3 text-sm font-medium text-swu-text hover:bg-swu-surface-hover transition-colors"
+                className="min-h-11 w-full text-left px-4 py-3 text-sm font-medium text-swu-text hover:bg-swu-surface-hover transition-colors"
               >
                 {item.label}
               </button>

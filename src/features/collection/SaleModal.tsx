@@ -2,7 +2,7 @@
  * SaleModal — poner una carta en venta, o corregir la publicación.
  *
  * Vive en su propio archivo porque lo usan DOS pantallas: Mi Botín, donde uno
- * publica lo que tiene, y Contrabando, donde uno se encuentra su propia
+ * publica lo que tiene, y Mercado, donde uno se encuentra su propia
  * publicación y quiere corregirle el precio sin salir de ahí. Mandarlo a
  * buscar la carta a otra pantalla era pedirle que hiciera el trabajo dos veces.
  */
@@ -185,7 +185,7 @@ export function SaleModal({
             <Users size={11} className="text-swu-amber flex-shrink-0 mt-px" aria-hidden />
             <span>
               Lo que publiques lo ve <strong className="text-swu-text">toda la comunidad</strong> en
-              Contrabando, con tu nombre y tu WhatsApp para que te escriban. Podés quitarlo
+              Mercado, con tu nombre y tu WhatsApp para que te escriban. Podés quitarlo
               cuando querás.
             </span>
           </p>

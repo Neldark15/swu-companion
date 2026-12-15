@@ -4,7 +4,7 @@ import {
   ChevronRight, History, Heart, Star, Layers, BookOpen, Trophy,
   LogOut, UserPlus, User, Shield, Palette, Package, Globe,
   Fingerprint, Mail, ChevronLeft, Eye, EyeOff, Lock, KeyRound,
-  Camera,
+  Camera, Download,
 } from 'lucide-react'
 import { db } from '../../services/db'
 import { useAuth } from '../../hooks/useAuth'
@@ -28,6 +28,8 @@ import { AvisoForjaSable } from '../sable/AvisoForjaSable'
 import { MiLigaTarjeta } from '../liga/MiLigaTarjeta'
 import { leerEnlaceMelee } from '../../services/meleeProfileService'
 import { Avatar } from '../../components/ui/Avatar'
+import { PWAInstallCard } from '../home/components/PWAInstallCard'
+import { esStandalone, navegadorEmbebido } from '../../services/entorno'
 import { destinoTrasAcceso, leerModoAcceso } from './accesoPerfil'
 
 /** Compress and resize image to a max dimension, returns data URI */
@@ -129,12 +131,20 @@ function ContenidoPerfil() {
    *     pantalla en un redirector abierto, y el query lo escribe cualquiera;
    *   · `replace`, para que el botón de atrás no devuelva al muro que ya pasó.
    */
+  const destino = destinoTrasAcceso(location.search)
+  const origen = location.state
   useEffect(() => {
-    if (!currentProfile || auth.isRecoveryMode) return
-    const destino = destinoTrasAcceso(location.search)
-    if (!destino) return
-    navigate(destino, { replace: true })
-  }, [currentProfile, auth.isRecoveryMode, location.search, navigate])
+    if (!auth.authListo || !currentProfile || auth.isRecoveryMode || !destino) return
+    navigate(destino, {
+      replace: true,
+      state: {
+        accesoWeb: true,
+        codigoTorneo: origen?.codigoTorneo,
+        desdeArchivo: origen?.desdeArchivo === true,
+        busqueda: origen?.busqueda,
+      },
+    })
+  }, [auth.authListo, currentProfile, auth.isRecoveryMode, destino, navigate, origen])
   const [stats, setStats] = useState({ matches: 0, decks: 0, favorites: 0 })
   const [passkeySupported, setPasskeySupported] = useState(false)
   const [playerStats, setPlayerStats] = useState<PlayerStats | null>(null)
@@ -541,7 +551,7 @@ function ContenidoPerfil() {
   if (view === 'register') {
     return (
       <div className="p-4 lg:p-6 space-y-5 pb-8 lg:pb-8 max-w-5xl mx-auto">
-        <BackButton to="select" onIr={setView} />
+        <BackButton to={modoInicial.current === 'login' ? 'login' : 'select'} onIr={setView} />
         <div className="text-center">
           <div className="flex justify-center mb-2">
             <Avatar avatar={regAvatar} size={96} caja="circulo" escalaIcono={0.82} />
@@ -654,21 +664,45 @@ function ContenidoPerfil() {
   // LOGIN
   // ═══════════════════════════════════════════════════════════════════
   if (view === 'login') {
+    const codigo = destino?.startsWith('/events/join?') ? new URLSearchParams(destino.split('?')[1]).get('code') : null
+    const nombre = typeof origen?.nombreTorneo === 'string' ? origen.nombreTorneo : null
+    const torneo = nombre || (codigo && /^[a-z0-9]{4,8}$/i.test(codigo) ? `Torneo ${codigo.toUpperCase()}` : null)
+    const mostrarInstalacion = !esStandalone() && !navegadorEmbebido()
     return (
-      <div className="p-4 lg:p-6 space-y-5 pb-8 lg:pb-8 max-w-5xl mx-auto">
-        <BackButton to="select" onIr={setView} />
-        <div className="text-center">
-          <Lock size={40} className="mx-auto text-swu-accent-texto mb-2" />
-          <h2 className="text-lg font-bold text-swu-text">Iniciar Sesión</h2>
-          <p className="text-xs text-swu-muted mt-0.5">Ingrese con su correo y contraseña</p>
-        </div>
-        <div className="bg-swu-surface rounded-2xl p-5 border border-swu-border space-y-4">
+      <div className="mx-auto max-w-md space-y-4 px-4 pb-8 pt-3">
+        {destino && destino !== '/profile' ? (
+          <button type="button"
+                  onClick={() => navigate(destino, { replace: true, state: { accesoWeb: true, codigoTorneo: origen?.codigoTorneo } })}
+                  className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-swu-muted">
+            <ChevronLeft size={16} aria-hidden /> {destino.startsWith('/torneos') ? 'Volver a Torneos' : 'Volver'}
+          </button>
+        ) : <BackButton to="select" onIr={setView} />}
+
+        <div className="flex items-center gap-3">
+          <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-swu-accent/15 text-swu-accent-texto">
+            <Lock size={21} aria-hidden />
+          </div>
           <div>
-            <label htmlFor="acceso-email" className="block text-xs text-swu-muted mb-1.5">Correo Electrónico</label>
+            <h2 className="text-xl font-bold tracking-tight text-swu-text">Iniciar sesión</h2>
+            <p className="mt-1 text-sm text-swu-muted">
+              {torneo ? 'Al entrar, volvés a tu torneo.' : destino && destino !== '/profile'
+                ? 'Al entrar, volvés al enlace que abriste.' : 'Ingresá con tu correo y contraseña.'}
+            </p>
+          </div>
+        </div>
+        <form onSubmit={e => { e.preventDefault(); if (!loginLoading) void handleLogin() }}
+              className="space-y-4 rounded-2xl border border-swu-border bg-swu-surface p-4 sm:p-5">
+          {torneo && (
+            <p className="flex items-center gap-2 rounded-xl bg-swu-amber/10 p-3 text-sm font-bold text-swu-amber [overflow-wrap:anywhere]">
+              <Trophy size={17} className="shrink-0" aria-hidden /> {torneo}
+            </p>
+          )}
+          <div>
+            <label htmlFor="acceso-email" className="block text-xs text-swu-muted mb-1.5">Correo electrónico</label>
             <div className="relative">
               <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-swu-muted" />
-              <input id="acceso-email" autoComplete="email" type="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} placeholder="correo@ejemplo.com" autoFocus
-                className="w-full bg-swu-bg border border-swu-border rounded-xl p-3 pl-10 text-sm text-swu-text outline-none focus:border-swu-accent" />
+              <input id="acceso-email" autoComplete="email" type="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} placeholder="correo@ejemplo.com"
+                className="w-full bg-swu-bg border border-swu-border rounded-xl p-3 pl-10 text-base text-swu-text outline-none focus:border-swu-accent" />
             </div>
           </div>
           <div>
@@ -677,33 +711,44 @@ function ContenidoPerfil() {
               <KeyRound size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-swu-muted" />
               <input id="acceso-clave" autoComplete="current-password" type={showPassword ? 'text' : 'password'} value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)} placeholder="••••••••"
-                onKeyDown={(e) => { if (e.key === 'Enter') handleLogin() }}
-                className="w-full bg-swu-bg border border-swu-border rounded-xl p-3 pl-10 pr-12 text-sm text-swu-text outline-none focus:border-swu-accent" />
-              <button type="button" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-swu-muted p-1">
+                className="w-full bg-swu-bg border border-swu-border rounded-xl p-3 pl-10 pr-12 text-base text-swu-text outline-none focus:border-swu-accent" />
+              <button type="button" aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} onClick={() => setShowPassword(!showPassword)} className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center text-swu-muted">
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
           </div>
 
-          {loginError && <p className="text-sm text-swu-red-texto text-center font-medium">{loginError}</p>}
+          {loginError && <p role="alert" className="text-sm text-swu-red-texto text-center font-medium">{loginError}</p>}
 
-          <button onClick={handleLogin} disabled={loginLoading}
+          <button type="submit" disabled={loginLoading}
             className={`w-full py-3.5 rounded-xl font-bold text-base transition-all ${!loginLoading ? 'bg-swu-accent text-white active:scale-[0.98]' : 'bg-swu-border text-swu-muted'}`}>
-            {loginLoading ? 'Verificando...' : 'Ingresar'}
+            {loginLoading ? 'Entrando…' : 'Entrar'}
           </button>
 
-          <button onClick={() => { setForgotEmail(loginEmail); setForgotError(''); setForgotSuccess(false); setView('forgot-password') }}
-            className="w-full py-2 text-sm text-swu-accent-texto text-center font-medium">
-            ¿Olvidó su contraseña?
+          <button type="button" onClick={() => { setForgotEmail(loginEmail); setForgotError(''); setForgotSuccess(false); setView('forgot-password') }}
+            className="min-h-11 w-full text-center text-sm font-semibold text-swu-muted">
+            ¿Olvidaste tu contraseña?
           </button>
 
           {passkeySupported && profiles.some(p => p.credentialId) && (
-            <button onClick={handleAnyPasskeyLogin} disabled={loginLoading}
+            <button type="button" onClick={handleAnyPasskeyLogin} disabled={loginLoading}
               className="w-full py-3 rounded-xl bg-swu-accent/10 border border-swu-accent/30 text-swu-accent-texto font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50">
               <Fingerprint size={18} /> Usar Passkey
             </button>
           )}
-        </div>
+          <button type="button" onClick={() => setView('register')}
+                  className="min-h-11 w-full rounded-xl border border-swu-accent/30 text-sm font-semibold text-swu-accent-texto">
+            Crear cuenta nueva
+          </button>
+        </form>
+        {mostrarInstalacion && (
+          <details className="space-y-2">
+            <summary className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-swu-border text-sm font-semibold text-swu-text">
+              <Download size={16} aria-hidden /> Instalar la app <span className="text-xs font-normal text-swu-muted">Opcional</span>
+            </summary>
+            <PWAInstallCard />
+          </details>
+        )}
       </div>
     )
   }
@@ -1058,7 +1103,7 @@ function ContenidoPerfil() {
 
   const menuItems = [
     { icon: Package, label: 'Mi Botín de Cartas', to: '/collection', count: undefined, highlight: true },
-    { icon: Globe, label: 'Contrabando de Cartas', to: '/explore' },
+    { icon: Globe, label: 'Mercado', to: '/explore?tab=market' },
     { icon: History, label: 'Historial de Partidas', to: '/play/saved', count: stats.matches },
     { icon: Trophy, label: 'Mis Torneos', to: supabaseUser ? '/torneos?t=mis-resultados' : '/torneos?t=archivo' },
     { icon: Layers, label: 'Mis Decks', to: '/decks', count: stats.decks },

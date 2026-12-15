@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef, useLayoutEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ScanLine, Settings2, Plus, Search, SlidersHorizontal, Eye, EyeOff,
   Package, DollarSign, Layers, TrendingUp, RefreshCw, Upload, Download, X, FileUp, Trash2, AlertTriangle,
@@ -96,7 +96,20 @@ function BotinDelPerfil() {
   const { currentProfileId, supabaseUser } = useAuth()
 
   const [inicio] = useState(() => ultimaVista?.perfil === currentProfileId ? ultimaVista : null)
-  const [panel, setPanel] = useState<Panel | null>(null)
+  const [params, setParams] = useSearchParams()
+  const [panelLocal, setPanel] = useState<Panel | null>(null)
+  const desdeAjustes = params.get('panel') === 'gestion'
+  const panel = desdeAjustes ? 'gestion' : panelLocal
+  const cerrarGestion = () => {
+    if (deleting) return
+    setShowDeleteConfirm(false)
+    setPanel(null)
+    if (desdeAjustes) {
+      const otros = new URLSearchParams(params)
+      otros.delete('panel')
+      setParams(otros, { replace: true })
+    }
+  }
   const [items, setItems] = useState<CollectionCardWithPrice[]>([])
   const [cards, setCards] = useState<Map<string, Card>>(new Map())
   const [loading, setLoading] = useState(true)
@@ -636,7 +649,7 @@ function BotinDelPerfil() {
       await borrarMiColeccion(currentProfileId ?? undefined)
       setItems([])
       setCards(new Map())
-      setShowDeleteConfirm(false)
+      cerrarGestion()
       limpiarFiltros()
     } catch (e) {
       console.warn('[Collection] Failed to delete:', e)
@@ -851,7 +864,7 @@ function BotinDelPerfil() {
 
         <Sheet title={showDeleteConfirm ? '¿Borrar toda la colección?' : 'Gestión de Mi Botín'}
                open={panel === 'gestion'}
-               onClose={() => { if (!deleting) { setShowDeleteConfirm(false); setPanel(null) } }}>
+               onClose={cerrarGestion}>
           <div className="space-y-4 p-4">
             {errorGestion && <p role="alert" className="text-sm text-swu-red-texto">{errorGestion}</p>}
             {showDeleteConfirm ? (

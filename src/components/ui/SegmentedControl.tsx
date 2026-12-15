@@ -32,10 +32,12 @@ export interface SegmentedControlProps<T extends string> {
   /** Etiqueta accesible del grupo. */
   label: string
   className?: string
+  /** Reparte el ancho según cada etiqueta y apila su icono en móvil. */
+  adaptable?: boolean
 }
 
 export function SegmentedControl<T extends string>({
-  options, value, onChange, label, className = '',
+  options, value, onChange, label, className = '', adaptable = false,
 }: SegmentedControlProps<T>) {
   const groupRef = useRef<HTMLDivElement>(null)
 
@@ -58,7 +60,7 @@ export function SegmentedControl<T extends string>({
       ref={groupRef}
       role="radiogroup"
       aria-label={label}
-      className={`flex gap-1 p-1 rounded-xl bg-swu-bg border border-swu-border ${className}`}
+      className={`flex gap-1 p-1 rounded-xl bg-swu-bg border border-swu-border ${adaptable ? 'flex-wrap' : ''} ${className}`}
       onKeyDown={(e) => {
         if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); move(1) }
         if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); move(-1) }
@@ -73,14 +75,11 @@ export function SegmentedControl<T extends string>({
             aria-checked={active}
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(o.value)}
-            // `min-w-0` va junto a `flex-1` y no es decorativo: sin él la caja
-            // no puede encogerse por debajo de su contenido, así que con cuatro
-            // opciones la fila DESBORDA por debajo de ~325px de ancho. El icono
-            // y el contador se declaran `flex-shrink-0` para que lo que ceda
-            // sea la etiqueta, que es lo único que se puede recortar sin
-            // perder información (el icono ya la duplica).
             className={`
-              flex-1 min-w-0 min-h-9 px-2 rounded-lg text-[11px] font-semibold
+              rounded-lg font-semibold
+              ${adaptable
+                ? 'flex-auto flex-col min-h-12 px-1 py-1 text-xs sm:flex-row sm:px-2'
+                : 'flex-1 min-w-0 min-h-9 px-2 text-[11px]'}
               inline-flex items-center justify-center gap-1 transition-colors
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-swu-accent
               ${active
@@ -94,7 +93,7 @@ export function SegmentedControl<T extends string>({
               </span>
             )}
             {/* El `title` deja leer entera la etiqueta recortada. */}
-            <span className="truncate min-w-0" title={o.label}>{o.label}</span>
+            <span className={adaptable ? 'whitespace-nowrap' : 'truncate min-w-0'} title={o.label}>{o.label}</span>
             {o.count !== undefined && (
               <span className={`flex-shrink-0 ${active ? 'text-swu-amber' : 'text-swu-muted/60'}`}>
                 {o.count.toLocaleString()}
