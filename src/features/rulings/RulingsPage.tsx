@@ -71,6 +71,25 @@ function tituloSegunIdioma(en: string | null, es: string | null | undefined, idi
   return en ?? tes
 }
 
+// Las dos líneas se leen por separado. Si falta una traducción se conserva
+// el título disponible, con su idioma correcto para lectores de pantalla.
+function TituloIndice({ en, es, idioma }: {
+  en: string | null
+  es?: string | null
+  idioma: Idioma
+}) {
+  const mostrarEs = !!es && (idioma === 'es' || !en || (idioma === 'ambos' && es !== en))
+  const mostrarEn = !!en && (idioma !== 'es' || !es)
+  return (
+    <span className="min-w-0 flex-1 text-xs leading-4 text-swu-text [overflow-wrap:anywhere]">
+      {mostrarEn && <span lang="en" className="block">{en}</span>}
+      {mostrarEs && (
+        <span lang="es" className={mostrarEn ? 'mt-0.5 block font-normal text-swu-muted' : 'block'}>{es}</span>
+      )}
+    </span>
+  )
+}
+
 const OPCIONES_IDIOMA: { v: Idioma; etiqueta: string }[] = [
   { v: 'en', etiqueta: 'EN' },
   { v: 'es', etiqueta: 'ES' },
@@ -1002,9 +1021,7 @@ function DetalleEntrada({
                            px-3 py-2.5 text-left hover:bg-swu-surface-hover transition-colors"
               >
                 <span className="font-mono text-[11px] font-bold text-swu-cyan">{h}</span>
-                <span className="text-xs text-swu-text flex-1 truncate">
-                  {tituloSegunIdioma(s?.titulo ?? null, traduccionDe(trad, h)?.titulo, idioma)}
-                </span>
+                <TituloIndice en={s?.titulo ?? null} es={traduccionDe(trad, h)?.titulo} idioma={idioma} />
                 <ChevronRight size={14} className="text-swu-muted flex-shrink-0" />
               </button>
             )
@@ -1258,7 +1275,7 @@ function ArbolIndice({
   irARegla: (id: string) => void
 }) {
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1">
       {/* ── Estado del formato: lo que cambió DESPUÉS del PDF ──
           Va arriba del índice a propósito. El CR es un documento fijo; estas
           dos cosas (qué está suspendido, qué regla ya no aplica) son las que
@@ -1278,16 +1295,15 @@ function ArbolIndice({
           <div key={c} className="rounded-xl border border-swu-border bg-swu-surface overflow-hidden">
             <button
               onClick={() => alternar(c)}
-              className="w-full flex items-center gap-2.5 px-3 py-3 text-left hover:bg-swu-surface-hover transition-colors"
+              aria-expanded={abierto}
+              className="flex w-full min-h-11 items-center gap-1.5 px-2 py-2 text-left font-semibold tracking-tight hover:bg-swu-surface-hover transition-colors"
             >
               {abierto
                 ? <ChevronDown size={14} className="text-swu-cyan flex-shrink-0" />
                 : <ChevronRight size={14} className="text-swu-muted flex-shrink-0" />}
-              <span className="font-mono text-[11px] font-bold text-swu-cyan w-5 flex-shrink-0">{c}</span>
-              <span className="text-xs font-semibold text-swu-text flex-1 truncate">
-                {tituloSegunIdioma(cap.titulo, traduccionDe(trad, c)?.titulo, idioma)}
-              </span>
-              <span className="text-[10px] font-mono text-swu-muted/60 flex-shrink-0">{cap.hijos.length}</span>
+              <span className="font-mono text-[11px] font-bold text-swu-cyan w-3.5 flex-shrink-0">{c}</span>
+              <TituloIndice en={cap.titulo} es={traduccionDe(trad, c)?.titulo} idioma={idioma} />
+              <span className="shrink-0 font-mono text-[11px] font-normal text-swu-muted">{cap.hijos.length}</span>
             </button>
 
             {abierto && (
@@ -1300,15 +1316,14 @@ function ArbolIndice({
                     <div key={s}>
                       <button
                         onClick={() => alternar(s)}
-                        className="w-full flex items-center gap-2 pl-7 pr-3 py-2 text-left hover:bg-swu-surface-hover transition-colors"
+                        aria-expanded={secAbierta}
+                        className="w-full min-h-11 flex items-center gap-2 pl-7 pr-3 py-2 text-left hover:bg-swu-surface-hover transition-colors"
                       >
                         {secAbierta
                           ? <ChevronDown size={12} className="text-swu-cyan flex-shrink-0" />
                           : <ChevronRight size={12} className="text-swu-muted/60 flex-shrink-0" />}
                         <span className="font-mono text-[10px] text-swu-cyan/80 flex-shrink-0">{s}</span>
-                        <span className="text-[11px] text-swu-text truncate">
-                          {tituloSegunIdioma(sec.titulo, traduccionDe(trad, s)?.titulo, idioma)}
-                        </span>
+                        <TituloIndice en={sec.titulo} es={traduccionDe(trad, s)?.titulo} idioma={idioma} />
                       </button>
                       {secAbierta && sec.hijos.map(r => {
                         const regla = datos.entradas[r]
@@ -1322,10 +1337,10 @@ function ArbolIndice({
                           <button
                             key={r}
                             onClick={() => irARegla(r)}
-                            className="w-full flex items-baseline gap-2 pl-12 pr-3 py-1.5 text-left hover:bg-swu-surface-hover transition-colors"
+                            className="flex min-h-11 w-full items-baseline gap-2 pl-12 pr-3 py-2 text-left hover:bg-swu-surface-hover transition-colors"
                           >
                             <span className="font-mono text-[10px] text-swu-muted flex-shrink-0">{r}</span>
-                            <span className="text-[11px] text-swu-muted truncate">{resumen}</span>
+                            <span className="min-w-0 text-xs leading-snug text-swu-muted [overflow-wrap:anywhere]">{resumen}</span>
                           </button>
                         )
                       })}
@@ -1342,7 +1357,8 @@ function ArbolIndice({
       <div className="rounded-xl border border-swu-border bg-swu-surface overflow-hidden">
         <button
           onClick={() => setGlosarioAbierto(!glosarioAbierto)}
-          className="w-full flex items-center gap-2.5 px-3 py-3 text-left hover:bg-swu-surface-hover transition-colors"
+          aria-expanded={glosarioAbierto}
+          className="min-h-11 w-full flex items-center gap-2.5 px-3 py-3 text-left hover:bg-swu-surface-hover transition-colors"
         >
           {glosarioAbierto
             ? <ChevronDown size={14} className="text-swu-cyan flex-shrink-0" />

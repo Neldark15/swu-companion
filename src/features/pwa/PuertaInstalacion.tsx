@@ -1,5 +1,5 @@
 /**
- * La puerta: para usar la app hay que tenerla instalada y con avisos activos.
+ * El acceso web conserva el enlace. La PWA mantiene sus pasos de avisos.
  *
  * ── Lo que NO se puede exigir, y por qué ─────────────────────────────
  *
@@ -43,7 +43,8 @@ import { BarraInstalar } from './BarraInstalar'
 const CLAVE_SIN_AVISOS = 'swu.puerta.sinAvisos'
 
 export function PuertaInstalacion({ children }: { children: React.ReactNode }) {
-  const { pathname } = useLocation()
+  const { pathname, state } = useLocation()
+  const [usarNavegador, setUsarNavegador] = useState(false)
   const { supabaseUser } = useAuth()
   const [instalada] = useState(esStandalone)
   const [embebido] = useState(navegadorEmbebido)
@@ -83,6 +84,10 @@ export function PuertaInstalacion({ children }: { children: React.ReactNode }) {
     setSinAvisos(true)
   }, [])
 
+  // Al volver del formulario, mantener la elección mientras viva esta vista.
+  // Así la guía no reaparece en el siguiente paso (p. ej., al entrar al lobby).
+  if (state?.accesoWeb === true && !instalada && !usarNavegador) setUsarNavegador(true)
+
   // ── Quién pasa sin preguntas ──
   /* Ruta libre: se pasa de largo, que es el punto —esta es la que abre quien
      llega por un enlace de WhatsApp, sin cuenta y sin app—. Pero pasar de
@@ -92,9 +97,13 @@ export function PuertaInstalacion({ children }: { children: React.ReactNode }) {
   if (embebido) return <><AvisoEmbebido cual={embebido} />{children}</>
   if (plat === 'escritorio' || plat === 'desconocida') return <>{children}</>
 
-  // Falta instalar: la puerta, con el paso 1 activo.
+  // El formulario y las invitaciones no dependen de instalar. La decisión
+  // de seguir en el navegador nunca da permisos, las rutas conservan AuthGate.
   if (!instalada) {
-    return <Pantalla paso={1} plat={plat} hayPrompt={hayPrompt} />
+    if (pathname === '/profile' || /^\/events\/join\/?$/.test(pathname) || usarNavegador) {
+      return <>{children}</>
+    }
+    return <Pantalla paso={1} plat={plat} hayPrompt={hayPrompt} onWeb={() => setUsarNavegador(true)} />
   }
 
   // Instalada pero sin avisos.
@@ -131,10 +140,11 @@ function AvisoEmbebido({ cual }: { cual: string }) {
   )
 }
 
-function Pantalla({ paso, plat, hayPrompt, onPedir, onRecomprobar, onSeguir, pidiendo }: {
+function Pantalla({ paso, plat, hayPrompt, onWeb, onPedir, onRecomprobar, onSeguir, pidiendo }: {
   paso: 1 | 2 | 3
   plat: 'ios' | 'android'
   hayPrompt: boolean
+  onWeb?: () => void
   onPedir?: () => void
   onRecomprobar?: () => void
   onSeguir?: () => void
@@ -149,10 +159,18 @@ function Pantalla({ paso, plat, hayPrompt, onPedir, onRecomprobar, onSeguir, pid
           </div>
           <h1 className="text-lg font-black text-swu-text">HOLOCRON SWU</h1>
           <p className="mt-1 text-[12px] text-swu-muted">
-            La app se usa instalada en el teléfono: así abre al instante, funciona sin señal en la
-            mesa y te avisa de los torneos.
+            {paso === 1
+              ? 'Podés abrir este enlace en la web o instalar la app para recibir avisos de torneos.'
+              : 'Activá los avisos para enterarte de tus pareos y torneos.'}
           </p>
         </div>
+
+        {paso === 1 && (
+          <button type="button" onClick={onWeb}
+                  className="min-h-11 w-full rounded-xl bg-swu-accent px-4 py-3 text-sm font-bold text-white">
+            Continuar en el navegador
+          </button>
+        )}
 
         {/* El premio va ARRIBA de los pasos, no debajo: es la razón por la que
             vale la pena hacerlos, y debajo del formulario no lo lee nadie. */}

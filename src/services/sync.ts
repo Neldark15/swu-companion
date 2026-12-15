@@ -12,6 +12,7 @@ function sanitizeName(name: string | null | undefined): string {
 
 import { supabase, isSupabaseReady } from './supabase'
 import { db } from './db'
+import { aplicarMazosRemotos, confirmarEnvio, enOrdenMazo, mismaRevision, type MazoLocal } from './guardadoMazo'
 import { guardarCantidadColeccion, fotoCambiosColeccion, aplicarColeccionRemota } from './collectionQueue'
 import { perfilColeccionVigente, sincronizarColeccionPendiente } from './collectionSync'
 import type { PlayerStats } from './gamification'
@@ -355,11 +356,18 @@ export async function getMyMonthlyXp(userId: string, month?: string): Promise<nu
 
 // ─── DECK SYNC ─────────────────────────────────────────────────
 
-import type { Deck } from '../types'
-
-export async function syncDeckToCloud(userId: string, deck: Deck) {
-  if (!isSupabaseReady()) return
-  try {
+export function syncDeckToCloud(userId: string, deck: MazoLocal): Promise<boolean> {
+  return enOrdenMazo('nube', deck.id, async () => {
+    if (!isSupabaseReady()) return false
+    if (deck.pendienteNube) {
+      if (deck.pendienteNube.usuario !== userId) return false
+      // Si ya se guardó otra edición mientras esperábamos, enviará la última.
+      const local: MazoLocal | undefined = await db.decks.get(deck.id)
+      if (!mismaRevision(local, deck)) {
+        // Otra vista pudo confirmar esta misma edición mientras se reabría el mazo.
+        return !!local && local.updatedAt === deck.updatedAt && !local.pendienteNube
+      }
+    }
     const payload = {
       id: deck.id,
       user_id: userId,
@@ -378,14 +386,10 @@ export async function syncDeckToCloud(userId: string, deck: Deck) {
       },
     }
     const { error } = await supabase.from('decks').upsert(payload)
-    if (error) {
-      console.error('[Sync] Deck upsert error:', error.code, error.message, error.details, error.hint)
-    } else {
-      console.log('[Sync] Deck synced OK:', deck.id, deck.name)
-    }
-  } catch (e) {
-    console.error('[Sync] Failed to sync deck (exception):', e)
-  }
+    if (error) return false
+    await confirmarEnvio(deck)
+    return true
+  }).catch(() => false)
 }
 
 /** Pull decks from Supabase and merge into local IndexedDB */
@@ -410,7 +414,7 @@ export async function pullDecksFromCloud(userId: string): Promise<boolean> {
       format: d.format,
       isPublic: d.data?.isPublic ?? true,
     }))
-    await db.decks.bulkPut(localDecks)
+    await aplicarMazosRemotos(localDecks)
     return true
   } catch (e) {
     console.error('[Sync] Pull decks exception:', e)
@@ -498,7 +502,9 @@ export async function getPublicDecks(userId: string): Promise<PublicDeck[]> {
 export async function deleteDeckFromCloud(deckId: string) {
   if (!isSupabaseReady()) return
   try {
-    await supabase.from('decks').delete().eq('id', deckId)
+    await enOrdenMazo('nube', deckId, async () => {
+      await supabase.from('decks').delete().eq('id', deckId)
+    })
   } catch (e) {
     console.warn('[Sync] Failed to delete deck from cloud:', e)
   }
@@ -814,7 +820,7 @@ export async function pullAllFromCloud(userId: string, localProfileId: string) {
     supabase.from('decks').select('*').eq('user_id', userId).then(({ data }) => {
       if (data && data.length > 0) {
         const items = data.map(d => ({ ...d.data, id: d.id, name: d.name, format: d.format, isPublic: d.data?.isPublic ?? true, profileId: localProfileId }))
-        return db.decks.bulkPut(items).then(() => console.log(`[Sync] Pulled ${data.length} decks`))
+        return aplicarMazosRemotos(items)
       }
     }),
     // Collection — paginado: Supabase corta los SELECT en 1000 filas y una

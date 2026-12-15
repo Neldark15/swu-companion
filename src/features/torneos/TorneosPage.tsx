@@ -46,7 +46,7 @@
  */
 
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Search, ChevronRight, Trophy, Users, CalendarDays, Plus, Play, Radio,
   QrCode, Swords, MapPin, Pencil, Trash2, X, Save, Loader2, CheckCircle2,
@@ -72,6 +72,7 @@ import { etiquetaTipo } from '../../services/tipoTorneo'
 import { caserosDelArchivo } from '../../services/torneosCaserosLocales'
 import { useTorneosCaseros } from '../../hooks/useTorneosCaseros'
 import { MisResultadosTorneo } from './MisResultadosTorneo'
+import { rutaDeIngreso } from '../profile/accesoPerfil'
 import { useAuth } from '../../hooks/useAuth'
 
 type Pestana = 'proximos' | 'archivo' | 'mis-resultados' | 'organizar'
@@ -208,6 +209,7 @@ function Proximos({ eventos, fallo, onReintentar, userId, esAdmin, caseros, logo
   logos: Map<string, string>
   onCambio: () => void; navigate: (to: string) => void
 }) {
+  const ubicacion = useLocation()
   const [corte, setCorte] = useState(() => inicioDelDiaSVenUTC().getTime())
   useEffect(() => {
     const renovar = () => setCorte(inicioDelDiaSVenUTC().getTime())
@@ -248,7 +250,7 @@ function Proximos({ eventos, fallo, onReintentar, userId, esAdmin, caseros, logo
                   onClick={() => navigate('/events/melee')} />
         </div>
       ) : (
-        <Link to="/profile"
+        <Link to={rutaDeIngreso(ubicacion)}
               className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border
                          border-swu-border bg-swu-surface text-[12px] font-semibold text-swu-muted">
           <LogIn size={14} /> Iniciá sesión para inscribirte o registrar un torneo
@@ -331,10 +333,26 @@ function TarjetaEvento({ evento, userId, esAdmin, logo, vencido, onCambio }: {
 }) {
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const ubicacion = useLocation()
   const [pidiendoMazo, setPidiendoMazo] = useState(false)
   const [confirmarBaja, setConfirmarBaja] = useState(false)
   const est = ESTADO[evento.status]
   const conSesion = !!userId
+
+  const seleccionado = ubicacion.state?.codigoTorneo === evento.code
+  useEffect(() => {
+    if (!seleccionado) return
+    const marco = requestAnimationFrame(() => {
+      const tarjeta = document.getElementById(`torneo-${evento.id}`)
+      if (!tarjeta) return
+      // El evento pudo vencer durante el acceso y pasar a «por revisar».
+      const pasados = tarjeta.closest('details')
+      if (pasados) pasados.open = true
+      tarjeta.focus({ preventScroll: true })
+      tarjeta.scrollIntoView({ block: 'center' })
+    })
+    return () => cancelAnimationFrame(marco)
+  }, [seleccionado, evento.id])
 
   const cambiarInscripcion = async (accion: 'alta' | 'baja', mazo?: MazoDeclarado) => {
     if (!userId || ocupado || vencido || evento.status !== 'open') return
@@ -356,7 +374,8 @@ function TarjetaEvento({ evento, userId, esAdmin, logo, vencido, onCambio }: {
   }
 
   return (
-    <div className={`space-y-3 rounded-2xl border bg-swu-surface p-4 ${
+    <div id={`torneo-${evento.id}`} tabIndex={-1} aria-label={evento.name}
+         className={`space-y-3 rounded-2xl border bg-swu-surface p-4 focus-visible:outline-swu-amber ${
       evento.is_registered && !vencido ? 'border-swu-green/50' : 'border-swu-border'
     }`}>
       <div className="flex items-start justify-between gap-2">
@@ -447,7 +466,8 @@ function TarjetaEvento({ evento, userId, esAdmin, logo, vencido, onCambio }: {
 
       {evento.status === 'open' && !vencido && (
         !conSesion ? (
-          <Link to="/profile" className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-swu-border text-xs font-bold text-swu-muted">
+          <Link to={rutaDeIngreso(ubicacion)} state={{ codigoTorneo: evento.code, nombreTorneo: evento.name }}
+                className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-swu-border text-xs font-bold text-swu-muted">
             <LogIn size={14} /> Iniciá sesión para inscribirte
           </Link>
         ) : evento.is_registered ? (
@@ -536,8 +556,9 @@ function Archivo({ torneos, fallo, caseros, onReintentar }: {
           <ul className="space-y-2">
             {locales.map(t => (
               <li key={t.id}>
-                <Link to={cuenta ? `/events/tournament/${encodeURIComponent(t.id)}` : '/profile'}
-                  state={{ desdeArchivo: true, busqueda }}
+                <Link to={cuenta ? `/events/tournament/${encodeURIComponent(t.id)}`
+                    : rutaDeIngreso({ pathname: `/events/tournament/${encodeURIComponent(t.id)}`, search: '' })}
+                  state={{ desdeArchivo: true, busqueda, nombreTorneo: t.name }}
                   className="block space-y-2 rounded-2xl border border-swu-border bg-swu-surface p-4 hover:border-swu-amber/50">
                   <Badge variant={t.codigoArchivo ? 'green' : 'amber'}>
                     {t.codigoArchivo ? 'Publicado · copia local' : 'Solo en este dispositivo'}

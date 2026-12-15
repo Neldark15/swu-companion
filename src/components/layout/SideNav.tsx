@@ -1,208 +1,120 @@
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { ChevronDown } from 'lucide-react'
 import { InsigniaSobres } from '../ui/InsigniaSobres'
 import { AnuncioIcon, BaseIcon, EmpireIcon, HelmetIcon } from '../SWIcons'
-import { GRUPOS_NAVEGACION } from './gruposNavegacion'
+import { GRUPOS_NAVEGACION, type ModuloNavegacion } from './gruposNavegacion'
 import { NotificationBell } from '../ui/NotificationBell'
 import { useAuth } from '../../hooks/useAuth'
-import type { ComponentType, ReactNode } from 'react'
 
-type IconComp = ComponentType<{ size?: number; className?: string; strokeWidth?: number }>
-
-/**
- * El rótulo de una familia del menú, PEGADO ARRIBA mientras se recorre.
- *
- * Con 31 entradas en una sola columna, la pregunta que se hace cualquiera a
- * mitad del scroll es «¿de qué grupo es esto?». El rótulo pegajoso la responde
- * sin ocupar sitio. Lleva su propio fondo porque si no, las entradas se leen a
- * través de él al pasar por debajo.
- */
-function Rotulo({ children, tono = 'muted' }: { children: ReactNode; tono?: 'muted' | 'amber' }) {
-  return (
-    <div className="sticky top-0 z-10 -mx-3 mt-5 mb-2 bg-swu-surface px-6 pt-2 pb-1.5 first:mt-0">
-      <span
-        className={`font-mono text-[9px] uppercase tracking-[0.25em] ${
-          tono === 'amber' ? 'text-swu-amber/70' : 'text-swu-muted/60'
-        }`}
-      >
-        {children}
-      </span>
-    </div>
-  )
-}
-
-type NavItem =
-  | { id: string; label: string; sub: string; icon: IconComp; img?: undefined }
-  | { id: string; label: string; sub: string; img: string; icon?: undefined }
-
-const mainNav: NavItem[] = [
-  { id: '/', label: 'Inicio', sub: 'Centro de mando', icon: BaseIcon },
-  { id: '/profile', label: 'Mi Perfil', sub: 'Holocrón', img: '/holocron-icon.png' },
+const principal: ModuloNavegacion[] = [
+  { to: '/', label: 'Inicio', sub: 'Centro de mando', icon: BaseIcon },
+  { to: '/profile', label: 'Mi Perfil', sub: 'Holocrón', icon: BaseIcon },
 ]
 
-export function SideNav() {
-  const location = useLocation()
-  const navigate = useNavigate()
-  const { isAdmin } = useAuth()
+const administracion = {
+  id: 'administracion', title: 'Cuartel General',
+  items: [
+    { to: '/estudio', label: 'Transmisión', sub: 'Centro de mando en vivo', icon: HelmetIcon },
+    { to: '/admin', label: 'Admin', sub: 'Panel de control', icon: EmpireIcon },
+    { to: '/admin/announcements', label: 'Anuncios', sub: 'Centro de comunicaciones', icon: AnuncioIcon },
+  ],
+}
 
-  const isActive = (path: string) => {
-    if (path === '/') return location.pathname === '/'
-    /* El id puede traer query («/explore?tab=market»): se compara solo la RUTA.
-       `pathname` nunca incluye el query, así que sin este corte la entrada del
-       Mercado jamás se marcaría activa — y una barra que no marca dónde estás
-       es una barra que miente por omisión. */
-    return location.pathname.startsWith(path.split('?')[0])
-  }
+// Un detalle y su lista comparten entrada. El query de Mercado no forma
+// parte de pathname y /galaxy y /galaxia son pantallas diferentes.
+function entradaDe(pathname: string) {
+  const raiz = '/' + pathname.split('/')[1]
+  if (raiz === '/events' || raiz === '/melee') return '/torneos'
+  if (raiz === '/pedidos') return '/explore'
+  if (raiz === '/scan') return '/collection'
+  if (raiz === '/calculadora') return '/contador'
+  if (pathname === '/admin/announcements') return pathname
+  return raiz
+}
 
-  const renderItem = (item: NavItem) => {
-    const active = isActive(item.id)
+function Directorio({ ruta }: { ruta: string }) {
+  const isAdmin = useAuth(s => s.isAdmin)
+  const grupos = isAdmin ? [...GRUPOS_NAVEGACION, administracion] : GRUPOS_NAVEGACION
+  const coincide = (item: ModuloNavegacion) => item.to.split('?')[0] === ruta
+  const actual = grupos.find(g => g.items.some(coincide))?.id
+  const [seleccion, elegir] = useState<string | null | undefined>()
+  const abierto = seleccion === undefined ? actual : seleccion
+  const panel = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    // En ventanas bajas, priorizar la fila activa si todo el grupo no cabe.
+    const contenido = panel.current
+    if (!contenido?.clientHeight) return
+    contenido.scrollIntoView({ block: 'nearest' })
+    contenido.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
+  }, [abierto])
+
+  function enlace(item: ModuloNavegacion) {
+    const activo = coincide(item)
     return (
-      <button
-        key={item.id}
-        onClick={() => navigate(item.id)}
-        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all duration-150 group ${
-          active
-            ? 'bg-swu-accent/15 text-swu-accent-texto border border-swu-accent/30'
-            : 'text-swu-muted hover:bg-swu-surface-hover hover:text-swu-text border border-transparent'
-        }`}
-      >
-        <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
-          active ? 'bg-swu-accent/20' : 'bg-swu-surface group-hover:bg-swu-surface-hover'
-        }`}>
-          {item.img ? (
-            <img
-              src={item.img}
-              alt={item.label}
-              className={`w-5 h-5 object-contain transition-opacity ${active ? 'opacity-100 brightness-125' : 'opacity-60 group-hover:opacity-80'}`}
-            />
-          ) : item.icon ? (
-            <item.icon size={18} />
-          ) : null}
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className={`text-sm font-semibold truncate ${active ? 'text-swu-accent-texto' : ''}`}>{item.label}</div>
-          <div className="text-[10px] text-swu-muted font-mono tracking-wider truncate">{item.sub}</div>
-        </div>
-        {/* La insignia solo en Sobredosis: es el único módulo que acumula algo
-            que se pierde de vista. Ponerla en más sitios la volvería decoración. */}
-        {item.id === '/sobres' && <InsigniaSobres className="flex-shrink-0" />}
-        {active && <div className="w-1 h-6 rounded-full bg-swu-accent flex-shrink-0" />}
-      </button>
+      <Link key={item.to} to={item.to} aria-current={activo ? 'page' : undefined}
+        className={`group flex min-h-12 items-center gap-3 rounded-xl border px-3 py-2 transition-colors
+          focus-visible:outline-2 focus-visible:outline-swu-cyan ${activo
+          ? 'border-swu-accent/30 bg-swu-accent/15 text-swu-accent-texto'
+          : 'border-transparent text-swu-muted hover:bg-swu-surface-hover hover:text-swu-text'}`}>
+        {item.to === '/profile'
+          ? <img src="/holocron-icon.png" alt="" className="size-5 shrink-0 object-contain" />
+          : <item.icon size={20} className="shrink-0" />}
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold">{item.label}</span>
+          <span className="block text-[11px] leading-snug text-swu-muted">{item.sub}</span>
+        </span>
+        {item.to === '/sobres' && <InsigniaSobres />}
+        {activo && <span className="h-6 w-1 shrink-0 rounded-full bg-swu-accent" />}
+      </Link>
     )
   }
 
   return (
-    /* ALTO DEFINIDO, no `min-h-screen`.
-     *
-     * Estuvo en `fixed top-0` + `min-h-screen`, o sea SIN alto: la barra crecía
-     * con su contenido, y por eso el `flex-1 overflow-y-auto` del `<nav>` nunca
-     * se veía obligado a encoger y no llegaba a scrollear jamás. Medido en una
-     * ventana de 820 px: el aside medía 2.175 y `nav.scrollHeight === clientHeight`.
-     * Como es `fixed`, esos 1.355 px que colgaban por debajo no se podían
-     * alcanzar de ninguna forma —el documento no scrollea— así que de 31
-     * entradas se llegaba a once. Un admin, que tiene tres más, perdía el panel.
-     *
-     * Es el MISMO gotcha que el `min-h-0` de AppLayout, con otra cara: allá
-     * faltaba dejar encoger, acá falta decir hasta dónde. */
-    <aside className="hidden lg:flex flex-col w-64 xl:w-72 bg-swu-surface shadow-[4px_0_10px_#111118] h-[100dvh] fixed left-0 top-0 z-40">
-      {/* Logo + Notification Bell */}
-      <div className="px-5 py-5 flex items-center gap-3 border-b border-swu-border">
-        <img src="/swu-logo-title.png" alt="SWU" className="w-10 h-12 object-contain" />
+    <nav aria-label="Navegación principal" className="barra-fina min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+      {principal.map(enlace)}
+      <div className="mt-3 border-t border-swu-border pt-2">
+        {grupos.map(grupo => {
+          const expandido = abierto === grupo.id
+          const Icono = grupo.items[0].icon
+          return (
+            <div key={grupo.id} ref={expandido ? panel : null} className="mb-1">
+              <button type="button" aria-expanded={expandido} aria-controls={`grupo-${grupo.id}`}
+                onClick={() => elegir(expandido ? null : grupo.id)}
+                className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold hover:bg-swu-surface-hover
+                  ${actual === grupo.id || expandido ? 'text-swu-amber' : 'text-swu-text'}`}>
+                <Icono size={19} className="shrink-0" />
+                <span className="flex-1 text-left">{grupo.title}</span>
+                {!expandido && grupo.id === 'minijuegos' && <InsigniaSobres />}
+                <ChevronDown size={16} aria-hidden className={expandido ? 'rotate-180' : ''} />
+              </button>
+              <div id={`grupo-${grupo.id}`} hidden={!expandido} className="ml-5 border-l border-swu-border pl-1">
+                {expandido && grupo.items.map(enlace)}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </nav>
+  )
+}
+
+export function SideNav() {
+  const { pathname } = useLocation()
+  const ruta = entradaDe(pathname)
+  return (
+    <aside className="fixed top-0 left-0 z-40 hidden h-dvh w-64 flex-col bg-swu-surface shadow-[4px_0_10px_#111118] lg:flex xl:w-72">
+      <div className="flex items-center gap-3 border-b border-swu-border px-5 py-4">
+        <img src="/swu-logo-title.png" alt="" className="h-12 w-10 object-contain" />
         <div className="flex-1">
-          <h1 className="text-base font-extrabold text-swu-amber tracking-tight leading-tight">
-            HOLOCRON SWU
-          </h1>
-          <p className="text-[9px] tracking-[0.2em] uppercase text-swu-muted font-mono">
-            Centro de Mando
-          </p>
+          <p className="text-base leading-tight font-extrabold tracking-tight text-swu-amber">HOLOCRON SWU</p>
+          <p className="font-mono text-[10px] tracking-widest text-swu-muted uppercase">Centro de mando</p>
         </div>
-        <NotificationBell />
+        {/* El taller es la única vista del layout que oculta la cabecera. */}
+        {/^\/(sable|banco-sable-3d)\/?$/.test(pathname) && <NotificationBell />}
       </div>
-
-      {/* Main Navigation.
-          `min-h-0` es lo que deja que este hijo se encoja por debajo de su
-          contenido; sin él, `overflow-y-auto` es decorativo. */}
-      <nav className="flex-1 min-h-0 px-3 py-4 space-y-1 overflow-y-auto barra-fina">
-        <Rotulo>Principal</Rotulo>
-        {mainNav.map(renderItem)}
-
-        {GRUPOS_NAVEGACION.map(grupo => (
-          <div key={grupo.id}>
-            <Rotulo>{grupo.title}</Rotulo>
-            {grupo.items.map(item => renderItem({ ...item, id: item.to }))}
-          </div>
-        ))}
-
-        {/* Admin-only quick utility (lives in Sistemas section but only visible to admins) */}
-        {isAdmin && (
-          <button
-            onClick={() => navigate('/admin/announcements')}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all duration-150 group ${
-              location.pathname === '/admin/announcements'
-                ? 'bg-swu-accent/15 text-swu-accent-texto border border-swu-accent/30'
-                : 'text-swu-muted hover:bg-swu-surface-hover hover:text-swu-text border border-transparent'
-            }`}
-          >
-            <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
-              location.pathname === '/admin/announcements' ? 'bg-swu-accent/20' : 'bg-swu-surface group-hover:bg-swu-surface-hover'
-            }`}>
-              <AnuncioIcon size={18} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className={`text-sm font-semibold truncate ${location.pathname === '/admin/announcements' ? 'text-swu-accent-texto' : ''}`}>Anuncios</div>
-              <div className="text-[10px] text-swu-muted font-mono tracking-wider truncate">Centro de comunicaciones</div>
-            </div>
-          </button>
-        )}
-
-        {isAdmin && (
-          <>
-            <Rotulo tono="amber">Cuartel General</Rotulo>
-            <button
-              onClick={() => navigate('/estudio')}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all duration-150 group mb-1 ${
-                location.pathname.startsWith('/estudio')
-                  ? 'bg-swu-accent/15 text-swu-accent-texto border border-swu-accent/30'
-                  : 'text-swu-muted hover:bg-swu-surface-hover hover:text-swu-text border border-transparent'
-              }`}
-            >
-              <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                location.pathname.startsWith('/estudio') ? 'bg-swu-accent/20' : 'bg-swu-surface group-hover:bg-swu-surface-hover'
-              }`}>
-                <HelmetIcon size={18} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className={`text-sm font-semibold truncate ${location.pathname.startsWith('/estudio') ? 'text-swu-accent-texto' : ''}`}>Transmisión</div>
-                <div className="text-[10px] text-swu-muted font-mono tracking-wider truncate">Centro de mando en vivo</div>
-              </div>
-            </button>
-            <button
-              onClick={() => navigate('/admin')}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all duration-150 group ${
-                location.pathname.startsWith('/admin') && location.pathname !== '/admin/announcements'
-                  ? 'bg-swu-amber/15 text-swu-amber border border-swu-amber/30'
-                  : 'text-swu-muted hover:bg-swu-surface-hover hover:text-swu-text border border-transparent'
-              }`}
-            >
-              <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                location.pathname.startsWith('/admin') && location.pathname !== '/admin/announcements' ? 'bg-swu-amber/20' : 'bg-swu-surface group-hover:bg-swu-surface-hover'
-              }`}>
-                <EmpireIcon size={18} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className={`text-sm font-semibold truncate ${location.pathname.startsWith('/admin') && location.pathname !== '/admin/announcements' ? 'text-swu-amber' : ''}`}>Admin</div>
-                <div className="text-[10px] text-swu-muted font-mono tracking-wider truncate">Panel de control</div>
-              </div>
-            </button>
-          </>
-        )}
-      </nav>
-
-      {/* Footer */}
-      <div className="px-5 py-3 border-t border-swu-border">
-        <p className="text-[9px] text-swu-muted/40 font-mono tracking-widest text-center">
-          SWU COMPANION v1.0
-        </p>
-      </div>
+      <Directorio key={pathname} ruta={ruta} />
     </aside>
   )
 }

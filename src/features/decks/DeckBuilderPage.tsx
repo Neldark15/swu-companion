@@ -1,18 +1,16 @@
 import { Fragment, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
-  ChevronLeft, Plus, Minus, Search, X, Save, Check,
+  ChevronLeft, Plus, Minus, Search, X, Save, Check, CloudCheck, CloudOff,
   AlertTriangle, CheckCircle2, Loader2, BookOpen, Layers, Package, RotateCw, Share2,
 } from 'lucide-react'
-import { db } from '../../services/db'
+import { useEdicionMazo } from './useEdicionMazo'
 import {
-  type SearchParams, getCardById, getCardsByIds, ensureFreshDatabase,
+  type SearchParams, getCardsByIds, ensureFreshDatabase,
   subscribeDbLoadProgress, COST_MAX_BUCKET, type DbLoadProgress,
 } from '../../services/swuApi'
 import { agruparPorCoste } from '../../services/cardSort'
-import { validateDeck, canAddCard, getEffectiveMinDeckSize, getFormatRules } from '../../services/deckValidator'
-import { syncDeckToCloud } from '../../services/sync'
-import { updateMissionProgress } from '../../services/missionService'
+import { canAddCard, getEffectiveMinDeckSize, getFormatRules } from '../../services/deckValidator'
 import { useAuth } from '../../hooks/useAuth'
 import { Button } from '../../components/ui/Button'
 import { useBusquedaMazo } from './useBusquedaMazo'
@@ -21,7 +19,7 @@ import { CardPreviewSheet } from '../../components/CardPreviewSheet'
 import { ExportDeckModal } from './ExportDeckModal'
 import { listFaceUrl, listFaceFit } from '../../services/cardArt'
 import { translateType, translateAspect, translateArena } from '../../services/translations'
-import type { Deck, DeckCard, Card, TournamentFormat } from '../../types'
+import type { DeckCard, Card, TournamentFormat } from '../../types'
 import { ASPECTOS } from '../../services/filtrosCarta'
 import { FiltrosBusqueda } from './FiltrosBusqueda'
 import { SIN_FILTROS, contarActivos, type FiltrosAvanzados } from './filtrosAvanzados'
@@ -34,10 +32,6 @@ import { CopiasDeCarta } from './CopiasDeCarta'
 import { FaltantesMazo } from './PanelFaltantesMazo'
 
 const BUILDER_COSTS = [0, 1, 2, 3, 4, 5, 6, COST_MAX_BUCKET]
-
-function generateId() {
-  return `d_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
-}
 
 function countCards(cards: DeckCard[]): number {
   return cards.reduce((s, c) => s + c.quantity, 0)
@@ -64,38 +58,22 @@ const costeCache = new Map<string, number | null>()
 const backImgCache = new Map<string, string>()
 
 export function DeckBuilderPage() {
-  const { id } = useParams<{ id: string }>()
-  const navigate = useNavigate()
-  const { supabaseUser } = useAuth()
-  const isNew = id === 'new'
+  const { id = '' } = useParams<{ id: string }>()
+  const usuario = useAuth(s => s.supabaseUser?.id)
+  return <EditorMazo key={JSON.stringify([id, usuario])} id={id} usuario={usuario} />
+}
 
-  const [deck, setDeck] = useState<Deck>({
-    id: generateId(),
-    name: 'Nuevo Deck',
-    format: 'premier',
-    leaders: [],
-    base: null,
-    mainDeck: [],
-    sideboard: [],
-    isValid: false,
-    validationErrors: [],
-    isPublic: true,
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
-  })
-  const [loading, setLoading] = useState(!isNew)
+function EditorMazo({ id, usuario }: { id: string; usuario?: string }) {
+  const navigate = useNavigate()
+  const { deck, baseText, estado, editar, reintentar } = useEdicionMazo(id, usuario)
   const [tab, setTab] = useState<Tab>('deck')
   const [searchQuery, setSearchQuery] = useState('')
   const [searchAspect, setSearchAspect] = useState<string | null>(null)
   const [searchCost, setSearchCost] = useState<number | null>(null)
   const [filtros, setFiltros] = useState<FiltrosAvanzados>(SIN_FILTROS)
-  const [saveFlash, setSaveFlash] = useState(false)
   const [exportando, setExportando] = useState(false)
   const [editingName, setEditingName] = useState(false)
   const [addTarget, setAddTarget] = useState<'mainDeck' | 'sideboard'>('mainDeck')
-
-  // Base card text for deck-size modifiers (e.g. Data Vault +10)
-  const [baseText, setBaseText] = useState('')
 
   // Card DB download progress (shown while the full card database bootstraps)
   const [dbProgress, setDbProgress] = useState<DbLoadProgress>({ phase: 'idle', message: '' })
@@ -173,41 +151,6 @@ export function DeckBuilderPage() {
     }, 400)
   }, [])
 
-  // Auto-save new deck immediately so it exists in DB
-  useEffect(() => {
-    if (isNew) {
-      db.decks.put({ ...deck, updatedAt: Date.now() }).catch(() => {})
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Load existing deck
-  useEffect(() => {
-    if (!isNew && id) {
-      db.decks.get(id).then((d) => {
-        if (d) setDeck(d)
-        setLoading(false)
-      })
-    }
-  }, [id, isNew])
-
-  // Load base card text when base changes (for deck-size modifiers)
-  useEffect(() => {
-    let vigente = true
-    if (!deck.base) { setBaseText(''); return }
-    getCardById(deck.base.cardId).then(card => {
-      if (vigente) setBaseText(card?.text || '')
-    })
-    return () => { vigente = false }
-  }, [deck.base])
-
-  // Validate on changes
-  useEffect(() => {
-    const result = validateDeck(deck, baseText)
-    setDeck((prev) => ({ ...prev, isValid: result.isValid, validationErrors: result.errors }))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deck.leaders, deck.base, deck.mainDeck, deck.sideboard, deck.format, baseText])
-
   // ─── Load card images for all cards in deck ────────────
   useEffect(() => {
     const allCardIds = new Set<string>()
@@ -239,42 +182,6 @@ export function DeckBuilderPage() {
       setCostes(newCostes)
     })
   }, [deck.leaders, deck.base, deck.mainDeck, deck.sideboard])
-
-  /**
-   * Crear un mazo NO contaba para las misiones, y esa era la trampa.
-   *
-   * El único llamador de `deck_created` estaba en el flujo de IMPORTAR
-   * (DeckListPage). O sea que la misión «Crear 1 deck» solo se completaba
-   * pegando una lista de otro lado: armar uno a mano en esta pantalla —que es
-   * lo que la misión pide con todas las letras— no contaba nada.
-   *
-   * Cuenta cuando el mazo deja de estar vacío: con líder Y base ya es un mazo,
-   * antes es una pantalla en blanco. Y una sola vez, porque esto vive dentro
-   * del autoguardado y ese corre en cada carta que se toca.
-   */
-  const yaConto = useRef(false)
-  const contarSiNace = useCallback((d: Deck) => {
-    if (!isNew || yaConto.current || !supabaseUser) return
-    if (!d.leaders?.length || !d.base) return
-    yaConto.current = true
-    void updateMissionProgress(supabaseUser.id, 'deck_created').catch(() => {})
-  }, [isNew, supabaseUser])
-
-  const saveDeck = useCallback(async () => {
-    const toSave = { ...deck, updatedAt: Date.now() }
-    await db.decks.put(toSave)
-    if (supabaseUser) syncDeckToCloud(supabaseUser.id, toSave).catch(() => {})
-    contarSiNace(toSave)
-    setSaveFlash(true)
-    setTimeout(() => setSaveFlash(false), 1200)
-  }, [deck, supabaseUser, contarSiNace])
-
-  const autoSave = useCallback(async (d: Deck) => {
-    const toSave = { ...d, updatedAt: Date.now() }
-    await db.decks.put(toSave).catch(() => {})
-    if (supabaseUser) syncDeckToCloud(supabaseUser.id, toSave).catch(() => {})
-    contarSiNace(toSave)
-  }, [supabaseUser, contarSiNace])
 
   // El líder y la base aportan los aspectos disponibles para el filtro.
   const [aspectosDelMazo, setAspectosDelMazo] = useState<string[]>([])
@@ -325,38 +232,30 @@ export function DeckBuilderPage() {
       setBackImages(new Map(backImgCache))
     }
 
-    if (card.type === 'Leader' || card.isLeader) {
-      const existing = deck.leaders.find((c) => c.cardId === card.id)
-      if (existing) return
-      const rules = deck.format === 'twin_suns' ? 2 : 1
-      if (deck.leaders.length >= rules) return
-      const nd = { ...deck, leaders: [...deck.leaders, { cardId: card.id, name: card.name, subtitle: card.subtitle, quantity: 1, setCode: card.setCode }] }
-      setDeck(nd); autoSave(nd)
-      return
-    }
-    if (card.type === 'Base' || card.isBase) {
-      const nd = { ...deck, base: { cardId: card.id, name: card.name, subtitle: card.subtitle, quantity: 1, setCode: card.setCode } }
-      setDeck(nd); autoSave(nd)
-      return
-    }
-    const target = addTarget
-    const check = canAddCard(deck, card.id, card.name, card.isUnique, target)
-    if (!check.allowed) return
-    setDeck((prev) => {
+    editar(prev => {
+      const entrada = { cardId: card.id, name: card.name, subtitle: card.subtitle, quantity: 1, setCode: card.setCode }
+      if (card.type === 'Leader' || card.isLeader) {
+        const limite = prev.format === 'twin_suns' ? 2 : 1
+        if (prev.leaders.length >= limite || prev.leaders.some(c => c.cardId === card.id)) return prev
+        return { ...prev, leaders: [...prev.leaders, entrada] }
+      }
+      if (card.type === 'Base' || card.isBase) return { ...prev, base: entrada }
+      const target = addTarget
+      if (!canAddCard(prev, card.id, card.name, card.isUnique, target).allowed) return prev
       const list = [...prev[target]]
       const idx = list.findIndex((c) => c.cardId === card.id)
-      if (idx >= 0) { list[idx] = { ...list[idx], quantity: list[idx].quantity + 1 } }
-      else { list.push({ cardId: card.id, name: card.name, subtitle: card.subtitle, quantity: 1, setCode: card.setCode, variantes: ['normal'] }) }
-      const nd = { ...prev, [target]: list }
-      autoSave(nd)
-      return nd
+      if (idx >= 0) {
+        const previa = list[idx]
+        list[idx] = { ...previa, quantity: previa.quantity + 1, variantes: [...impresionesDe(previa), 'normal'] }
+      } else { list.push({ ...entrada, variantes: ['normal'] }) }
+      return { ...prev, [target]: list }
     })
   }
 
   const removeCard = (target: 'leaders' | 'mainDeck' | 'sideboard' | 'base', cardId: string) => {
-    if (target === 'base') { setDeck((p) => { const nd = { ...p, base: null }; autoSave(nd); return nd }); return }
-    if (target === 'leaders') { setDeck((p) => { const nd = { ...p, leaders: p.leaders.filter((c) => c.cardId !== cardId) }; autoSave(nd); return nd }); return }
-    setDeck((prev) => {
+    editar(prev => {
+      if (target === 'base') return { ...prev, base: null }
+      if (target === 'leaders') return { ...prev, leaders: prev.leaders.filter(c => c.cardId !== cardId) }
       // Se recorta también el arreglo de impresiones. Sin esto, bajar de 3 a 1
       // dejaba guardada la impresión de la copia 3, y volver a subir a 3 la
       // resucitaba: una foil que la persona ya había quitado reaparecía sola.
@@ -367,7 +266,7 @@ export function DeckBuilderPage() {
           return { ...c, quantity: n, variantes: impresionesDe(c).slice(0, Math.max(0, n)) }
         })
         .filter((c) => c.quantity > 0)
-      const nd = { ...prev, [target]: list }; autoSave(nd); return nd
+      return { ...prev, [target]: list }
     })
   }
 
@@ -395,33 +294,28 @@ export function DeckBuilderPage() {
         ? actuales.map(() => v)
         : actuales.map((x, i) => (i === copia ? v : x))
     }
-    setDeck((prev) => {
+    editar(prev => {
       if (target === 'base') {
         if (!prev.base) return prev
-        const nd = { ...prev, base: { ...prev.base, variantes: nuevas(prev.base) } }
-        autoSave(nd)
-        return nd
+        return { ...prev, base: { ...prev.base, variantes: nuevas(prev.base) } }
       }
       const list = prev[target].map(c =>
         c.cardId === cardId ? { ...c, variantes: nuevas(c) } : c,
       )
-      const nd = { ...prev, [target]: list }
-      autoSave(nd)
-      return nd
+      return { ...prev, [target]: list }
     })
   }
 
   const incrementCard = (target: 'mainDeck' | 'sideboard', cardId: string) => {
-    setDeck((prev) => {
+    editar(prev => {
+      if (!canAddCard(prev, cardId, '', false, target).allowed) return prev
       const list = prev[target].map((c) => {
         if (c.cardId !== cardId) return c
-        const maxCopies = deck.format === 'twin_suns' ? 1 : 3
-        if (c.quantity >= maxCopies) return c
         // La copia nueva entra como normal: es lo que se acaba de conseguir, y
         // heredar la impresión de la anterior afirmaría algo que nadie dijo.
         return { ...c, quantity: c.quantity + 1, variantes: [...impresionesDe(c), 'normal' as VarianteMazo] }
       })
-      const nd = { ...prev, [target]: list }; autoSave(nd); return nd
+      return { ...prev, [target]: list }
     })
   }
 
@@ -459,7 +353,16 @@ export function DeckBuilderPage() {
     return () => { vivo = false }
   }, [cartasParaPrecio])
 
-  if (loading) {
+  if (estado === 'errorLectura') {
+    return (
+      <div className="mx-auto max-w-sm p-6 text-center space-y-3">
+        <p role="alert" className="text-sm text-swu-text">No se pudo abrir este mazo en el dispositivo.</p>
+        <Button onClick={reintentar}>Reintentar</Button>
+        <Button variant="ghost" onClick={() => navigate('/decks')}>Volver a mazos</Button>
+      </div>
+    )
+  }
+  if (estado === 'leyendo') {
     return <div className="flex items-center justify-center h-64"><Loader2 size={28} className="text-swu-accent-texto animate-spin" /></div>
   }
 
@@ -479,9 +382,63 @@ export function DeckBuilderPage() {
   const preparando = dbProgress.phase === 'downloading' || dbProgress.phase === 'parsing' || dbProgress.phase === 'saving'
 
   // ─── Expansion breakdown ─────────────────────────────
+  const guardando = estado === 'guardando' || estado === 'sincronizando'
+  const conError = estado === 'errorLocal' || estado === 'errorNube'
+  const mensajes = {
+    guardando: 'Guardando en este dispositivo…',
+    local: 'Guardado en este dispositivo',
+    sincronizando: 'Guardado aquí · Sincronizando…',
+    sincronizado: 'Guardado y sincronizado',
+    errorLocal: 'Cambios sin guardar. Reintentá antes de salir.',
+    errorNube: 'Guardado aquí · Sincronización pendiente',
+  }
+  const Icono = guardando ? Loader2 : estado === 'errorLocal' ? AlertTriangle :
+    estado === 'errorNube' ? CloudOff : estado === 'sincronizado' ? CloudCheck : Check
   const setBreakdown = new Map<string, number>()
   deck.mainDeck.forEach(c => setBreakdown.set(c.setCode, (setBreakdown.get(c.setCode) || 0) + c.quantity))
   deck.sideboard.forEach(c => setBreakdown.set(c.setCode, (setBreakdown.get(c.setCode) || 0) + c.quantity))
+
+  function filaCarta(c: DeckCard, lista: 'mainDeck' | 'sideboard') {
+    const img = cardImages.get(c.cardId)
+    const donde = lista === 'mainDeck' ? 'mazo principal' : 'sideboard'
+    const puedeSumar = canAddCard(deck, c.cardId, c.name, false, lista).allowed
+    const estilo = 'grid h-11 w-11 shrink-0 place-items-center rounded-xl border touch-manipulation active:scale-95 disabled:opacity-40'
+    return (
+      <div key={c.cardId} className="flex items-center gap-2 rounded-xl border border-swu-border bg-swu-surface px-2 py-1.5">
+        <div className="flex-1 min-w-0 grid grid-cols-[2.25rem_1fr] gap-x-2 items-center">
+          <button type="button" onClick={() => setVerCarta(c.cardId)}
+            aria-label={`Ver ${c.name} en grande`} className="row-span-2 h-12 overflow-hidden rounded bg-swu-bg">
+            {img ? <img src={img} alt="" className="w-full h-full object-cover" loading="lazy" /> :
+              <BookOpen size={14} aria-hidden className="mx-auto text-swu-muted" />}
+          </button>
+          <button type="button" onClick={() => setVerCarta(c.cardId)}
+            className="text-left text-sm font-semibold text-swu-text min-w-0 [overflow-wrap:anywhere]">
+            {c.name}
+          </button>
+          <button type="button" onClick={() => setCopias({ cardId: c.cardId, lista })}
+            aria-label={`Cambiar impresión de ${c.name} en ${donde}, ${resumenImpresiones(impresionesDe(c))}`}
+            className="min-w-0 text-left text-xs text-swu-muted hover:text-swu-text [overflow-wrap:anywhere]">
+            {c.setCode} · {resumenImpresiones(impresionesDe(c))}
+          </button>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <button type="button" onClick={() => removeCard(lista, c.cardId)}
+            aria-label={`Quitar una copia de ${c.name} del ${donde}`}
+            className={`${estilo} border-swu-red/20 bg-swu-red/10 text-swu-red-texto`}>
+            <Minus size={18} aria-hidden />
+          </button>
+          <span className="w-6 text-center font-mono text-sm font-bold text-swu-text" aria-live="polite">
+            {c.quantity}<span className="sr-only"> {c.quantity === 1 ? 'copia' : 'copias'} de {c.name}</span>
+          </span>
+          <button type="button" onClick={() => incrementCard(lista, c.cardId)} disabled={!puedeSumar}
+            aria-label={`Agregar una copia de ${c.name} al ${donde}`}
+            className={`${estilo} border-swu-green/20 bg-swu-green/10 text-swu-green`}>
+            <Plus size={18} aria-hidden />
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="p-3 lg:p-6 space-y-3 pb-8 lg:pb-8 max-w-5xl mx-auto">
@@ -501,9 +458,25 @@ export function DeckBuilderPage() {
           >
             <Share2 size={14} /> Exportar
           </button>
-          <button aria-label="Guardar mazo" onClick={saveDeck} className={`p-2 rounded-lg border transition-colors ${saveFlash ? 'bg-swu-green/20 border-swu-green/40 text-swu-green' : 'bg-swu-surface border-swu-border text-swu-muted'}`}>
-            {saveFlash ? <Check size={16} /> : <Save size={16} />}
-          </button>
+          <Button aria-label="Guardar mazo" disabled={guardando} onClick={reintentar} className="w-11">
+            <Save size={17} className="shrink-0" aria-hidden />
+          </Button>
+        </div>
+      </div>
+
+      <div className="sticky top-0 z-20 bg-swu-bg">
+        <div className={`min-h-11 flex items-center gap-2 rounded-xl border px-3 text-xs font-medium ${
+          estado === 'errorLocal' ? 'bg-swu-red/10 text-swu-red-texto border-swu-red/30' :
+          estado === 'errorNube' ? 'bg-swu-amber/10 text-swu-amber border-swu-amber/30' :
+          'bg-swu-surface text-swu-text border-swu-border'
+        }`}>
+          <Icono size={17} aria-hidden className={`shrink-0 ${guardando ? 'animate-spin' : conError ? '' : 'text-swu-green'}`} />
+          <span className="flex-1" role={conError ? 'alert' : 'status'}>{mensajes[estado]}</span>
+          {conError && (
+            <button type="button" className="min-h-11 px-1 underline font-bold" onClick={reintentar}>
+              Reintentar
+            </button>
+          )}
         </div>
       </div>
 
@@ -512,19 +485,22 @@ export function DeckBuilderPage() {
           poder copiar sería pedir un paso que la pantalla ya no pide. */}
       <ExportDeckModal open={exportando} deck={deck} onClose={() => setExportando(false)} />
 
-      {/* El nombre y el formato eran los DOS únicos campos que cambiaban con
-          `setDeck` sin llamar a `autoSave`: las cartas se guardaban solas (ocho
-          sitios lo llaman) pero renombrar el mazo y salir perdía el nombre.
-          Ahora van por el mismo camino que el resto. */}
       <div className="flex items-center gap-2">
         {editingName ? (
-          <input autoFocus className="flex-1 bg-swu-surface border border-swu-border rounded-lg px-3 py-2 text-sm text-swu-text font-bold" defaultValue={deck.name}
-            onBlur={(e) => { setDeck((p) => { const nd = { ...p, name: e.target.value || 'Nuevo Deck' }; autoSave(nd); return nd }); setEditingName(false) }}
-            onKeyDown={(e) => { if (e.key === 'Enter') { setDeck((p) => { const nd = { ...p, name: (e.target as HTMLInputElement).value || 'Nuevo Deck' }; autoSave(nd); return nd }); setEditingName(false) } }} />
+          <input autoFocus aria-label="Nombre del mazo" className="min-w-0 flex-1 bg-swu-surface border border-swu-border rounded-lg px-3 py-2 text-sm text-swu-text font-bold" defaultValue={deck.name}
+            onBlur={e => {
+              const name = e.currentTarget.value.trim() || 'Nuevo Deck'
+              editar(prev => name === prev.name ? prev : { ...prev, name })
+              setEditingName(false)
+            }}
+            onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
         ) : (
-          <button onClick={() => setEditingName(true)} className="flex-1 text-left"><h2 className="text-lg font-bold text-swu-text">{deck.name}</h2></button>
+          <button onClick={() => setEditingName(true)} className="min-w-0 flex-1 text-left"><h2 className="truncate text-lg font-bold text-swu-text">{deck.name}</h2></button>
         )}
-        <select value={deck.format} onChange={(e) => setDeck((p) => { const nd = { ...p, format: e.target.value as TournamentFormat | 'limited' }; autoSave(nd); return nd })}
+        <select aria-label="Formato" value={deck.format} onChange={e => {
+          const format = e.currentTarget.value as TournamentFormat | 'limited'
+          editar(prev => ({ ...prev, format }))
+        }}
           className="bg-swu-surface border border-swu-border rounded-lg px-3 py-2 text-xs text-swu-text font-bold">
           {Object.entries(formatLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
@@ -772,54 +748,7 @@ export function DeckBuilderPage() {
               <div className="space-y-1">{gruposPrincipal.map((g) => (
                 <Fragment key={g.coste ?? 'sin-coste'}>
                 <SeparadorCoste coste={g.coste} copias={g.copias} />
-                {g.cartas.map((c) => {
-                const img = cardImages.get(c.cardId)
-                return (
-                  <div key={c.cardId} className="bg-swu-surface rounded-lg px-2 py-1.5 border border-swu-border flex items-center gap-2">
-                    {/* Miniatura: toca para leer la carta. Antes solo había
-                        + y −, o sea que se podía cambiar la cantidad pero no
-                        revisar el efecto de lo que estabas metiendo. */}
-                    <button
-                      onClick={() => setVerCarta(c.cardId)}
-                      aria-label={`Ver ${c.name} en grande`}
-                      className="w-8 h-11 rounded bg-swu-bg flex-shrink-0 overflow-hidden active:scale-95 transition-transform"
-                    >
-                      {img ? (
-                        <img src={img} alt="" className="w-full h-full object-cover" loading="lazy" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <BookOpen size={10} className="text-swu-muted/30" />
-                        </div>
-                      )}
-                    </button>
-                    {/* Quantity badge */}
-                    <span className="w-6 h-6 rounded bg-swu-accent/20 text-swu-accent-texto text-xs font-bold flex items-center justify-center font-mono flex-shrink-0">{c.quantity}</span>
-                    {/* Name + set */}
-                    <button
-                      onClick={() => setVerCarta(c.cardId)}
-                      className="flex-1 min-w-0 text-left"
-                    >
-                      <span className="text-sm text-swu-text truncate block">{c.name}</span>
-                    </button>
-                    <span className="flex flex-col items-end gap-px flex-shrink-0">
-                      <span className="text-[9px] text-swu-muted font-mono">{c.setCode}</span>
-                      <button
-                        type="button"
-                        onClick={() => setCopias({ cardId: c.cardId, lista: 'mainDeck' })}
-                        aria-label={`Impresión de las ${c.quantity} copias de ${c.name}: ${resumenImpresiones(impresionesDe(c))}. Tocá para cambiarlas.`}
-                        className="rounded px-1 py-px text-[9px] font-bold tracking-wide text-swu-muted uppercase hover:text-swu-text"
-                      >
-                        {resumenImpresiones(impresionesDe(c))}
-                      </button>
-                    </span>
-                    {/* Controls */}
-                    <div className="flex gap-1 flex-shrink-0">
-                      <button onClick={() => removeCard('mainDeck', c.cardId)} className="w-6 h-6 rounded bg-swu-red/10 text-swu-red-texto flex items-center justify-center"><Minus size={12} /></button>
-                      <button onClick={() => incrementCard('mainDeck', c.cardId)} className="w-6 h-6 rounded bg-swu-green/10 text-swu-green flex items-center justify-center"><Plus size={12} /></button>
-                    </div>
-                  </div>
-                )
-              })}
+                {g.cartas.map(c => filaCarta(c, 'mainDeck'))}
                 </Fragment>
               ))}</div>
             )}
@@ -834,54 +763,7 @@ export function DeckBuilderPage() {
               <div className="space-y-1">{gruposSide.map((g) => (
                 <Fragment key={g.coste ?? 'sin-coste'}>
                 <SeparadorCoste coste={g.coste} copias={g.copias} />
-                {g.cartas.map((c) => {
-                const img = cardImages.get(c.cardId)
-                return (
-                  <div key={c.cardId} className="bg-swu-surface rounded-lg px-2 py-1.5 border border-swu-border flex items-center gap-2">
-                    {/* Miniatura: toca para leer la carta. Antes solo había
-                        + y −, o sea que se podía cambiar la cantidad pero no
-                        revisar el efecto de lo que estabas metiendo. */}
-                    <button
-                      onClick={() => setVerCarta(c.cardId)}
-                      aria-label={`Ver ${c.name} en grande`}
-                      className="w-8 h-11 rounded bg-swu-bg flex-shrink-0 overflow-hidden active:scale-95 transition-transform"
-                    >
-                      {img ? (
-                        <img src={img} alt="" className="w-full h-full object-cover" loading="lazy" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <BookOpen size={10} className="text-swu-muted/30" />
-                        </div>
-                      )}
-                    </button>
-                    {/* Quantity badge */}
-                    <span className="w-6 h-6 rounded bg-purple-400/20 text-purple-400 text-xs font-bold flex items-center justify-center font-mono flex-shrink-0">{c.quantity}</span>
-                    {/* Name + set */}
-                    <button
-                      onClick={() => setVerCarta(c.cardId)}
-                      className="flex-1 min-w-0 text-left"
-                    >
-                      <span className="text-sm text-swu-text truncate block">{c.name}</span>
-                    </button>
-                    <span className="flex flex-col items-end gap-px flex-shrink-0">
-                      <span className="text-[9px] text-swu-muted font-mono">{c.setCode}</span>
-                      <button
-                        type="button"
-                        onClick={() => setCopias({ cardId: c.cardId, lista: 'sideboard' })}
-                        aria-label={`Impresión de las ${c.quantity} copias de ${c.name}: ${resumenImpresiones(impresionesDe(c))}. Tocá para cambiarlas.`}
-                        className="rounded px-1 py-px text-[9px] font-bold tracking-wide text-swu-muted uppercase hover:text-swu-text"
-                      >
-                        {resumenImpresiones(impresionesDe(c))}
-                      </button>
-                    </span>
-                    {/* Controls */}
-                    <div className="flex gap-1 flex-shrink-0">
-                      <button onClick={() => removeCard('sideboard', c.cardId)} className="w-6 h-6 rounded bg-swu-red/10 text-swu-red-texto flex items-center justify-center"><Minus size={12} /></button>
-                      <button onClick={() => incrementCard('sideboard', c.cardId)} className="w-6 h-6 rounded bg-swu-green/10 text-swu-green flex items-center justify-center"><Plus size={12} /></button>
-                    </div>
-                  </div>
-                )
-              })}
+                {g.cartas.map(c => filaCarta(c, 'sideboard'))}
                 </Fragment>
               ))}</div>
             )}

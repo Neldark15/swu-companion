@@ -1,15 +1,15 @@
 /**
- * Contrabando — explorar colecciones + mercancía (cartas en venta) de otros jugadores.
+ * Mercado — explorar colecciones + mercancía (cartas en venta) de otros jugadores.
  *
  * 2 tabs:
  *  - Colecciones: lista de jugadores con sus colecciones públicas (flujo anterior)
- *  - Mercancía: feed global de cartas marcadas en venta (con vendedor + precio + notas)
+ *  - En venta: feed global de cartas marcadas en venta (con vendedor + precio + notas)
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft, Search, Users, Skull, Package, Eye, EyeOff, Tag,
+  ArrowLeft, Search, Users, Package, Eye, EyeOff, Tag,
   ShoppingBag, Loader2, RefreshCw, MessageCircle, Pencil, SlidersHorizontal, ShoppingCart, Heart } from 'lucide-react'
 import {
   searchPublicProfiles,
@@ -196,8 +196,8 @@ function BotonPedidos() {
   return (
     <button
       onClick={() => navigate('/pedidos')}
-      className="relative flex min-h-[36px] items-center gap-1.5 rounded-lg border
-                 border-swu-border px-2.5 text-[12px] font-bold text-swu-text"
+      className="relative flex min-h-11 flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 rounded-lg border
+                 border-swu-border px-1.5 sm:px-3 text-xs font-bold text-swu-text"
     >
       <ShoppingCart size={15} />
       Pedidos
@@ -232,12 +232,14 @@ export function ExplorePage() {
     <div className="min-h-screen bg-swu-bg pb-8">
       {/* Header */}
       <div className="sticky top-0 z-40 bg-swu-bg/95 backdrop-blur border-b border-swu-border">
-        <div className="max-w-lg lg:max-w-5xl mx-auto px-4 lg:px-6 py-3 flex items-center gap-3">
-          <button onClick={() => navigate(-1)} className="text-swu-muted">
+        <div className="max-w-lg lg:max-w-5xl mx-auto px-3 lg:px-6 py-2 flex items-center gap-1 sm:gap-3">
+          <button aria-label="Volver" onClick={() => navigate(-1)} className="-ml-2 grid size-11 shrink-0 place-items-center text-swu-muted">
             <ArrowLeft size={20} />
           </button>
-          <Skull size={20} className="text-red-400" />
-          <h1 className="text-lg font-bold text-swu-text flex-1">Contrabando</h1>
+          <div role="group" aria-label="Secciones del mercado" className="flex min-w-0 flex-1 rounded-xl border border-swu-border bg-swu-surface p-1">
+            <TabBtn active={tab === 'market'} onClick={() => setTab('market')} icon={ShoppingBag} label="En venta" />
+            <TabBtn active={tab === 'collections'} onClick={() => setTab('collections')} icon={Users} label="Colecciones" />
+          </div>
           {/* LA PUERTA A PEDIDOS, SIEMPRE VISIBLE.
               El carrito flotante solo aparece con algo adentro (`unidades === 0
               → null`), así que servía al COMPRADOR y dejaba al VENDEDOR sin
@@ -250,25 +252,7 @@ export function ExplorePage() {
       </div>
 
       <div className="max-w-lg lg:max-w-5xl mx-auto px-4 lg:px-6 py-4 space-y-4">
-        {/* Las coincidencias van ANTES del catálogo: un listado de todo lo
-            publicado es un catálogo; esto es una lista de tratos posibles. */}
         <MatchesSection />
-
-        {/* Tabs */}
-        <div className="flex bg-swu-surface rounded-lg p-0.5 border border-swu-border">
-          <TabBtn
-            active={tab === 'collections'}
-            onClick={() => setTab('collections')}
-            icon={Users}
-            label="Colecciones"
-          />
-          <TabBtn
-            active={tab === 'market'}
-            onClick={() => setTab('market')}
-            icon={ShoppingBag}
-            label="Mercancía"
-          />
-        </div>
 
         {tab === 'collections' ? <CollectionsTab /> : <MarketTab key={params.get('carta') ?? ''} cartaId={params.get('carta')} />}
       </div>
@@ -293,7 +277,7 @@ function CollectionsTab() {
     getExploreProfiles(50)
       .then(data => { if (!cancelled) { setProfiles(data); setFailed(false) } })
       .catch(e => {
-        console.warn('[Contrabando] Failed to load profiles:', e)
+        console.warn('[Mercado] Failed to load profiles:', e)
         if (!cancelled) setFailed(true)
       })
       .finally(() => { if (!cancelled) setLoading(false) })
@@ -314,14 +298,14 @@ function CollectionsTab() {
   return (
     <div className="space-y-3">
       <p className="text-xs text-red-300/70 font-mono text-center bg-red-500/5 rounded-lg border border-red-500/15 p-2">
-        Todos los contrabandistas de la galaxia y su botín de cartas
+        Explorá las colecciones públicas de la comunidad.
       </p>
 
       <div className="relative">
         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-swu-muted" />
         <input
           type="text"
-          placeholder="Buscar contrabandista..."
+          placeholder="Buscar jugador…"
           value={query}
           onChange={e => handleSearch(e.target.value)}
           className="w-full bg-swu-surface border border-swu-border rounded-xl pl-9 pr-3 py-2.5
@@ -331,19 +315,19 @@ function CollectionsTab() {
 
       <div className="flex items-center gap-2 text-swu-muted">
         <Users size={14} />
-        {/* Un «0 contrabandistas» con la consulta caída es un dato inventado:
+        {/* Un «0 jugadores» con la consulta caída es un dato inventado:
             mientras no se sepa, no se afirma un total. */}
         <span className="text-xs font-medium">
           {failed
             ? 'Lista no disponible'
-            : query.trim() ? `Resultados para "${query}"` : `${profiles.length} contrabandistas`}
+            : query.trim() ? `Resultados para "${query}"` : `${profiles.length} jugadores`}
         </span>
       </div>
 
       {(loading || searching) && (
         <div className="text-center py-12 text-swu-muted">
           <Loader2 size={28} className="text-red-400 animate-spin mx-auto mb-3" />
-          Rastreando contrabandistas...
+          Buscando colecciones…
         </div>
       )}
 
@@ -351,7 +335,7 @@ function CollectionsTab() {
         <div className="bg-swu-amber/10 border border-swu-amber/30 rounded-xl p-3">
           <p className="text-xs text-swu-amber font-semibold">No se pudo leer la lista</p>
           <p className="text-[11px] text-swu-muted mt-0.5">
-            Puede que no haya conexión. No es que no haya contrabandistas.
+            Revisá tu conexión y volvé a intentarlo.
           </p>
         </div>
       )}
@@ -361,8 +345,8 @@ function CollectionsTab() {
           <Users size={48} className="mx-auto text-swu-muted/30 mb-4" />
           <p className="text-swu-muted text-sm">
             {query.trim()
-              ? 'No se encontró ningún contrabandista con ese nombre'
-              : 'No hay contrabandistas con colecciones públicas todavía'}
+              ? 'No se encontró ningún jugador con ese nombre'
+              : 'No hay jugadores con colecciones públicas todavía'}
           </p>
         </div>
       )}
@@ -438,6 +422,41 @@ function instantaneaDe(perfilId: string | null, cartaId: string | null): Instant
   return _instMercado
 }
 
+function AgregarAlCarrito({ venta, alAgregar }: { venta: MarketplaceListing; alAgregar: () => void }) {
+  const [estado, setEstado] = useState<'listo' | 'enviando' | 'agregado' | 'error'>('listo')
+  const [mensaje, setMensaje] = useState('')
+
+  async function agregar() {
+    setEstado('enviando')
+    try {
+      const r = await agregarAlCarrito(venta.userId, venta.cardId, 1)
+      if (!r.ok) {
+        setMensaje(r.mensaje)
+        setEstado('error')
+        return
+      }
+      setEstado('agregado')
+      alAgregar()
+    } catch {
+      setMensaje('No se pudo confirmar. Revisá el carrito y tu conexión.')
+      setEstado('error')
+    }
+  }
+
+  return (
+    <div className="mt-2">
+      <button type="button" onClick={agregar} disabled={estado === 'enviando'}
+        className="flex min-h-11 w-full items-center justify-center gap-1 rounded-lg border border-swu-amber/40 bg-swu-amber/15
+                   px-1 text-xs font-semibold text-swu-amber active:scale-[0.98] disabled:opacity-60">
+        {estado === 'error' ? <RefreshCw size={14} aria-hidden /> : <ShoppingCart size={14} aria-hidden />}
+        {estado === 'enviando' ? 'Agregando…' : estado === 'error' ? 'Reintentar' : estado === 'agregado' ? 'Agregar otra' : 'Al carrito'}
+      </button>
+      {estado === 'error' && <p role="alert" className="mt-1.5 text-xs text-swu-red-texto [overflow-wrap:anywhere]">{mensaje}</p>}
+      {estado === 'agregado' && <p role="status" className="mt-1.5 text-center text-xs text-swu-green">Sumaste 1 al carrito</p>}
+    </div>
+  )
+}
+
 function MarketTab({ cartaId }: { cartaId: string | null }) {
   const navigate = useNavigate()
   const [, setParams] = useSearchParams()
@@ -462,14 +481,33 @@ function MarketTab({ cartaId }: { cartaId: string | null }) {
    *  para todo el mercado: preguntarlo por fila serían 200 viajes, y §2y
    *  prohíbe topes fijos al leer esta lista. */
   const [reservas, setReservas] = useState<Map<string, number>>(new Map())
-  const [alCarrito, setAlCarrito] = useState<string | null>(null)
-  const [avisoCarrito, setAvisoCarrito] = useState<string | null>(null)
+  const revision = useRef(0)
   /** Los carritos abiertos, uno por vendedor. Alimentan la burbuja flotante. */
   const [carritos, setCarritos] = useState<Pedido[]>([])
   /** Lo que busco, por uuid canónico. Es la pata que le faltaba al cruce: el
    *  único sitio donde se podía marcar era dentro de /cards/:id, a tres toques
    *  de acá, y por eso `wishlist` lleva CERO filas desde siempre. */
   const [deseos, setDeseos] = useState<Set<string>>(new Set())
+  const [cambios, setCambios] = useState<Record<string, 'guardando' | 'error' | undefined>>({})
+
+  async function alternarDeseo(clave: string, quitar: boolean) {
+    if (!supabaseUser || cambios[clave] === 'guardando') return
+    setCambios(prev => ({ ...prev, [clave]: 'guardando' }))
+    let ok = false
+    try {
+      ok = quitar ? await removeFromWishlist(supabaseUser.id, clave)
+        : (await addToWishlist(supabaseUser.id, clave)).ok
+      if (ok) setDeseos(prev => {
+        const otros = new Set(prev)
+        if (quitar) otros.delete(clave)
+        else otros.add(clave)
+        return otros
+      })
+    } catch {
+      ok = false
+    }
+    setCambios(prev => ({ ...prev, [clave]: ok ? undefined : 'error' }))
+  }
 
   /** Relee los carritos y las reservas. Se llama tras cada toque que cambie
    *  alguna de las dos: agregar al carrito cambia el carrito, y mandar un
@@ -477,10 +515,14 @@ function MarketTab({ cartaId }: { cartaId: string | null }) {
   const recargarCarritos = useCallback(async () => {
     // Sin sesion la RLS responde «permission denied for table pedidos» y ese
     // texto no le sirve a nadie. El Mercado se puede mirar sin cuenta.
+    // Dos cartas distintas pueden agregarse en paralelo. Descartar lecturas viejas.
+    const actual = ++revision.current
+    void reservasDelMercado().then(datos => {
+      if (revision.current === actual) setReservas(datos)
+    })
     if (!supabaseUser) { setCarritos([]); return }
     const r = await misPedidos()
-    if (r.ok) setCarritos(r.datos.filter(p => p.estado === 'carrito'))
-    void reservasDelMercado().then(setReservas)
+    if (r.ok && revision.current === actual) setCarritos(r.datos.filter(p => p.estado === 'carrito'))
   }, [supabaseUser])
   const [cards, setCards] = useState<Map<string, Card>>(guardada?.cards ?? new Map())
   // Con instantánea NO se arranca cargando: ya hay qué mostrar, y un spinner
@@ -511,7 +553,6 @@ function MarketTab({ cartaId }: { cartaId: string | null }) {
       // mismo que ya se había pasado (207 publicaciones contra un tope de 200).
       const list = await getMarketplaceListings()
       setListings(list)
-      void reservasDelMercado().then(setReservas)
       void recargarCarritos()
       if (supabaseUser) {
         void getMyWishlist(supabaseUser.id)
@@ -527,7 +568,7 @@ function MarketTab({ cartaId }: { cartaId: string | null }) {
         setCards(cardMap)
       }
     } catch (e) {
-      console.warn('[Contrabando] Failed to load market:', e)
+      console.warn('[Mercado] Failed to load market:', e)
       setFailed(true)
     } finally {
       setLoading(false)
@@ -916,15 +957,6 @@ function MarketTab({ cartaId }: { cartaId: string | null }) {
         />
       )}
 
-      {/* El fallo del carrito va ARRIBA de la vitrina y no dentro de la tarjeta:
-          el mensaje del servidor —«no quedan tantas: hay 2 disponibles»— no
-          entra en una celda de dos columnas sin partirse. */}
-      {avisoCarrito && (
-        <div className="mb-2 rounded-lg bg-swu-red/15 px-3 py-2 text-[11px] text-swu-red-texto">
-          {avisoCarrito}
-        </div>
-      )}
-
       {!loading && filtered.length > 0 && (
         /* Vitrina de tienda: la carta grande y el precio encima, como en el
            mostrador. Antes era una fila de lista con una miniatura de 56px,
@@ -937,11 +969,12 @@ function MarketTab({ cartaId }: { cartaId: string | null }) {
             const claveL = claveReserva(l.userId, l.cardId)
             // Lo publicado MENOS lo que ya tiene reservado alguien.
             const quedan = l.quantity - (reservas.get(claveL) ?? 0)
-            const deseado = deseos.has(cards.get(l.cardId)?.id ?? l.cardId)
+            const claveDeseo = card?.id ?? l.cardId
+            const deseado = deseos.has(claveDeseo)
             return (
               <div
                 key={`${l.userId}-${l.cardId}`}
-                className="bg-swu-surface rounded-xl border border-swu-amber/25 overflow-hidden flex flex-col"
+                className="relative min-w-0 bg-swu-surface rounded-xl border border-swu-amber/25 overflow-hidden flex flex-col"
               >
                 <button
                   onClick={() => navigate(`/cards/${l.cardId}`)}
@@ -969,36 +1002,6 @@ function MarketTab({ cartaId }: { cartaId: string | null }) {
                    * operación más cara que hay en un teléfono, porque obliga a
                    * releer lo ya pintado por debajo—. Se quitó lo invisible y
                    * se quedó lo que hace legible el precio, que es el negro. */}
-                  {/* «La busco». Va ACA porque es donde uno mira mercancia: el
-                      unico sitio donde se podia marcar era dentro de
-                      /cards/:id, a tres toques, y por eso la lista lleva cero
-                      filas desde siempre. Sobre lo propio no se dibuja: nadie
-                      busca lo que ya vende. */}
-                  {!esMia && supabaseUser && (
-                    <button
-                      aria-label={deseado ? 'Ya la buscás — tocá para quitarla' : 'La busco'}
-                      aria-pressed={deseado}
-                      onClick={async e => {
-                        e.stopPropagation()
-                        // La clave es el uuid CANONICO de la carta, no el id de
-                        // la fila: a la coleccion se llega con los dos espacios
-                        // de ids y con el crudo la misma carta se marca dos
-                        // veces y el cruce no casa.
-                        const clave = card?.id ?? l.cardId
-                        const proximo = new Set(deseos)
-                        if (deseado) { proximo.delete(clave); void removeFromWishlist(supabaseUser.id, clave) }
-                        else { proximo.add(clave); void addToWishlist(supabaseUser.id, clave) }
-                        setDeseos(proximo)
-                      }}
-                      className="absolute top-1.5 left-1.5 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/70"
-                    >
-                      <Heart
-                        size={15}
-                        className={deseado ? 'fill-swu-red text-swu-red' : 'text-white/60'}
-                      />
-                    </button>
-                  )}
-
                   <span className="absolute top-3 right-3 z-10 px-1.5 py-0.5 rounded-md bg-black/80">
                     {l.price != null ? (
                       <span className="text-[11px] font-extrabold text-swu-amber font-mono">
@@ -1023,13 +1026,25 @@ function MarketTab({ cartaId }: { cartaId: string | null }) {
                   )}
                 </button>
 
+                {!esMia && supabaseUser && (
+                  <button
+                    aria-label={deseado ? 'Quitar de mi lista de deseos' : 'La busco'}
+                    aria-pressed={deseado}
+                    disabled={cambios[claveDeseo] === 'guardando'}
+                    onClick={() => alternarDeseo(claveDeseo, deseado)}
+                    className="absolute top-1 left-1 z-10 flex size-11 items-center justify-center rounded-full bg-black/70"
+                  >
+                    {cambios[claveDeseo] === 'guardando' ? <Loader2 size={16} className="animate-spin" />
+                      : <Heart size={16} className={deseado ? 'fill-swu-red text-swu-red' : 'text-white/80'} />}
+                  </button>
+                )}
                 <div className="px-2.5 pb-2.5 flex-1 flex flex-col">
-                  <p className="text-[12px] font-semibold text-swu-text leading-tight line-clamp-2">
-                    {card?.name ?? l.cardId}
-                  </p>
-                  {card?.subtitle && (
-                    <p className="text-[9px] text-swu-muted truncate">{card.subtitle}</p>
-                  )}
+                  <div className="min-h-8">
+                    <p className="text-xs font-semibold text-swu-text line-clamp-2">{card?.name ?? l.cardId}</p>
+                    {card?.subtitle && (
+                      <p className="text-[11px] text-swu-muted truncate">{card.subtitle}</p>
+                    )}
+                  </div>
 
                   {l.notes && (
                     <p className="text-[10px] text-swu-muted/80 italic mt-1 line-clamp-2">«{l.notes}»</p>
@@ -1037,13 +1052,22 @@ function MarketTab({ cartaId }: { cartaId: string | null }) {
 
                   <button
                     onClick={() => navigate(`/u/${l.userId}`)}
-                    className="text-[10px] text-swu-muted hover:text-swu-text inline-flex items-center gap-1 mt-1.5 self-start"
+                    className="text-xs text-swu-muted hover:text-swu-text inline-flex items-center gap-1 mt-1.5 self-start"
                   >
                     <Tag size={9} className="text-swu-amber flex-shrink-0" aria-hidden />
                     <span className="truncate max-w-[110px]">
                       {esMia ? 'Tu publicación' : l.sellerName}
                     </span>
                   </button>
+
+                  {cambios[claveDeseo] === 'error' && (
+                    <div role="alert" className="mt-1 text-xs text-swu-red-texto">
+                      No se guardó tu lista.
+                      <button className="block min-h-11 font-semibold underline" onClick={() => alternarDeseo(claveDeseo, deseado)}>
+                        Reintentar
+                      </button>
+                    </div>
+                  )}
 
                   {/* Sobre lo propio no se escribe: se edita. Antes había que
                       salir a Mi Botín, encontrar la carta y abrir su venta
@@ -1065,25 +1089,7 @@ function MarketTab({ cartaId }: { cartaId: string | null }) {
                       Ya está reservada
                     </p>
                   ) : (
-                    <button
-                      disabled={alCarrito === claveL}
-                      onClick={async e => {
-                        e.stopPropagation()
-                        setAlCarrito(claveL)
-                        setAvisoCarrito(null)
-                        const r = await agregarAlCarrito(l.userId, l.cardId, 1)
-                        setAlCarrito(null)
-                        // El mensaje del servidor va TAL CUAL: «no quedan
-                        // tantas: hay 2 disponibles» dice que hacer.
-                        if (!r.ok) setAvisoCarrito(r.mensaje)
-                        else void recargarCarritos()
-                      }}
-                      className="mt-2 flex items-center justify-center gap-1.5 rounded-lg border border-swu-amber/40 bg-swu-amber/15
-                                 py-1.5 text-[11px] font-semibold text-swu-amber transition-transform active:scale-[0.98] disabled:opacity-60"
-                    >
-                      <ShoppingCart size={12} aria-hidden />
-                      {alCarrito === claveL ? 'Agregando…' : 'Al carrito'}
-                    </button>
+                    <AgregarAlCarrito venta={l} alAgregar={recargarCarritos} />
                   )}
                   {/* Escribirle DENTRO de la app, con la carta ya enganchada.
                       Es lo que hace que la conversacion empiece hablando de
@@ -1097,10 +1103,11 @@ function MarketTab({ cartaId }: { cartaId: string | null }) {
                         e.stopPropagation()
                         navigate(`/mensajes?con=${l.userId}&carta=${encodeURIComponent(card?.id ?? l.cardId)}`)
                       }}
-                      className="mt-2 flex items-center justify-center gap-1.5 rounded-lg border border-swu-cyan/40 bg-swu-cyan/15
-                                 py-1.5 text-[11px] font-semibold text-swu-cyan transition-transform active:scale-[0.98]"
+                      aria-label={`Escribir a ${l.sellerName} por ${card?.name ?? 'esta carta'}`}
+                      className="mt-2 flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-swu-cyan/40 bg-swu-cyan/15
+                                 py-1.5 text-xs font-semibold text-swu-cyan transition-transform active:scale-[0.98]"
                     >
-                      <MessageCircle size={12} aria-hidden /> Escribirle por esta carta
+                      <MessageCircle size={14} aria-hidden /> Escribir
                     </button>
                   )}
 
@@ -1156,11 +1163,12 @@ function TabBtn({
   return (
     <button
       onClick={onClick}
-      className={`flex-1 px-3 py-2 rounded-md text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${
-        active ? 'bg-red-500/15 text-red-400' : 'text-swu-muted hover:text-swu-text'
+      aria-pressed={active}
+      className={`min-h-11 flex-1 rounded-lg text-xs min-[400px]:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+        active ? 'bg-swu-amber/15 text-swu-amber' : 'text-swu-muted hover:text-swu-text'
       }`}
     >
-      <Icon size={13} />
+      <Icon size={16} className="hidden min-[425px]:block" aria-hidden />
       {label}
     </button>
   )

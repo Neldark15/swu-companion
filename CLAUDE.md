@@ -5059,3 +5059,11 @@ Cada cambio de sede, período, pestaña o recarga de Ranking identifica una cons
 En móvil el directorio de módulos se abre desde Header y usa los grupos compartidos con escritorio. Inicio coloca la mesa y los atajos debajo de TarjetaJugador. Perfil separa la cuenta de la personalización pública. Portada y apariencia del planeta se envían automáticamente, agrupando cambios rápidos de distintos controles. El nombre del planeta, los aspectos y la vitrina se confirman con «Guardar perfil público».
 
 `/cards?favoritas=1` activa Favoritas. Un conjunto vacío de identificadores da cero coincidencias. Para omitir el filtro se usa `undefined`. Mi Botín restaura la vista durante la navegación de la pestaña, asociada al perfil. El constructor pasa `allowedAspects` y `requireComplete` a la búsqueda. Los aspectos se aplican sobre el catálogo antes de calcular el total y recortar las páginas. Si la descarga falla con el catálogo incompleto el editor ofrece reintentar. Ver `scripts/busqueda-mazo.test.mts`.
+
+### 5ac. Guardado de mazos y destinos de acceso (2026-12-15)
+
+El constructor escribe en IndexedDB antes de sincronizar. `pendienteNube` pertenece a la copia local e identifica usuario y revisión. Solo una confirmación de esa revisión quita la marca. Tanto la descarga completa como la de mazos pasan por `aplicarMazosRemotos` para conservar cambios pendientes o más recientes. Los envíos se ordenan por mazo y por pestaña, independientemente de las escrituras locales.
+
+Los enlaces de acceso usan `rutaDeIngreso` y `destinoTrasAcceso` para conservar ruta y consulta internas. La selección del torneo viaja en el estado del navegador. El código de invitación se precarga y la persona confirma su ingreso. Instalar la PWA y acceder a la cuenta son opciones distintas. Los permisos continúan en AuthGate y en la base.
+
+Ajustes admite `#avisos`, `#apariencia` y `#datos`. La gestión de Mi Botín se abre con `/collection?panel=gestion` y al cerrar se quita solo ese parámetro.

@@ -12,6 +12,32 @@ Registro compartido entre Claude y ChatGPT. **La entrada más nueva va arriba.**
 
 ---
 
+## 2026-12-15 · ChatGPT · Guardado, acceso y lectura en móvil y escritorio (11–18)
+
+**Qué cambió**
+
+- 11. Mazos distingue copia local, subida en curso, confirmación y reintento. Los botones de cantidad tienen nombre y área táctil de 44 × 44 px.
+- 12. Entrar por un enlace conserva la ruta interna, el torneo seleccionado o el código de invitación. Instalar es opcional y la inscripción sigue requiriendo confirmación.
+- 13–14. La barra lateral abre el grupo de la ruta actual y queda una sola campana. Inicio de escritorio muestra el acceso junto a las herramientas. Ajustes enlaza avisos, apariencia, gestión de la colección y Archivo. Explica qué se conserva en cada dispositivo.
+- 15–16. El Contador explica Casual y Duelo registrado al elegir. Se reservó el espacio de la acción fija. Mercado reúne En venta y Colecciones y muestra respuestas y reintentos en cada publicación.
+- 17–18. Meta, Matchups y el índice bilingüe de Reglas ajustan los rótulos al espacio. En Sobredosis se puede abrir la mejor carta sin cambiar de sobre.
+
+**Archivos**
+
+`src/components/{AuthGate,layout/Header,layout/SideNav,ui/SegmentedControl}.tsx`, `src/features/{calculadora,collection,contador,decks,events,home,jugar,meta,profile,pwa,rulings,settings,sobres,torneos}`, `src/services/{guardadoMazo,sync}.ts` y pruebas en `scripts/{acceso-perfil,guardado-mazo}.test.mts`.
+
+**Cómo verificar**
+
+Ejecutar `npm run build`, `npm run lint`, `npm run misiones`, `npm run torneos-puerta` y `npx tsx --test scripts/{guardado-mazo,acceso-perfil,busqueda-mazo,perfil-completo,calculadora-*,jugar-mazos}.test.mts scripts/actualizacion-rutas.test.mjs`. Pasaron las 13 pruebas y los controles de misiones y torneos. ESLint conserva 12 avisos previos y el build avisa de paquetes grandes.
+
+En Chrome a 390 × 844 y 1440 × 900 se probaron los ocho recorridos con datos de muestra para cuenta, fallos y sobres. Se revisaron también el Contador a 360 × 740, Mercado, Meta y Reglas a 320 px y el ingreso con iPhone emulado. Reprobar con dos vendedores, una subida de mazo rechazada y una tanda de diez en la que la destacada pertenezca a otro sobre.
+
+**Pendiente / notas para el siguiente**
+
+Sin migraciones ni cambios en el cálculo de puntos. La subida pendiente del mazo se puede reintentar en la misma cuenta. El orden de envíos se coordina por mazo en la pestaña actual. Las pruebas de cuenta, pedidos y sobres usaron respuestas simuladas.
+
+---
+
 ## 2026-12-15 · ChatGPT · Inicio, Ranking, Perfil, Mi Botín y mazos (06–10)
 
 **Qué cambió**

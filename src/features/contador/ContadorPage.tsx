@@ -859,8 +859,8 @@ export function ContadorPage() {
             <div className="w-full max-w-sm space-y-2 rounded-2xl border border-swu-border bg-swu-surface p-4">
               <p className="text-sm font-bold text-swu-text">¿Quién ganó el duelo?</p>
               <p className="mb-1 text-[11px] leading-snug text-swu-muted">
-                Con esto la partida cuenta para el ranking y el meta. Si tu rival la
-                confirma, les damos un sobre a los dos.
+                Si tu rival confirma el resultado, quien ganó suma 1 punto al ranking.
+                La partida cuenta para el meta y ambos reciben un sobre.
               </p>
               <button
                 onClick={() => cerrarCon(1, 0)}
@@ -932,8 +932,10 @@ export function ContadorPage() {
         <Swords size={18} className="text-swu-amber" />
         <div>
           <h1 className="text-base font-bold text-swu-text">Duelo registrado</h1>
-          <p className="text-[11px] text-swu-muted">
-            El teléfono va en el medio: la mitad de arriba se ve derecha desde enfrente.
+          <p className="text-xs leading-relaxed text-swu-muted">
+            {supabaseUser
+              ? 'Al cerrar el duelo, el resultado queda en Amistosas. Vinculá a tu rival para que pueda confirmarlo. Cada victoria confirmada suma 1 punto.'
+              : 'Iniciá sesión para guardar el resultado en Amistosas. Cada victoria confirmada suma 1 punto.'}
           </p>
         </div>
       </div>
@@ -952,13 +954,12 @@ export function ContadorPage() {
 
       <button onClick={() => navigate('/contador')} className="w-full flex items-center gap-3 rounded-xl border border-swu-cyan/30 bg-swu-cyan/5 p-3 text-left">
         <Swords size={20} className="text-swu-cyan" />
-        <span><strong className="block text-sm text-swu-text">Abrir contador visual</strong><span className="text-xs text-swu-muted">Premier y Twin Suns · efectos de energía · guardado local</span></span>
+        <span><strong className="block text-sm text-swu-text">Casual</strong><span className="text-xs text-swu-muted">Premier y Twin Suns · Guardado en este dispositivo, sin puntos de ranking.</span></span>
       </button>
 
       {/* El contrincante, buscado entre los usuarios de la app. Elegirlo es lo
           que arma el historial cara-a-cara; sin elegirlo, el duelo se guarda
-          igual como «Invitado». Nada de esto toca el ranking: la tabla de
-          duelos amistosos no tiene triggers ni escribe player_stats. */}
+          igual como «Invitado» y no se puede confirmar. */}
       <div className="rounded-2xl border border-swu-border bg-swu-surface p-3 space-y-2">
         <p className="text-sm font-bold text-swu-text">Contrincante</p>
         {rival ? (

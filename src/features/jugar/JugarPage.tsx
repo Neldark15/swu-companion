@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Check, Copy, Flag, Gamepad2, Link2, LoaderCircle, LogIn, RefreshCw, ShieldCheck, Users, Wifi, WifiOff } from 'lucide-react'
+import { rutaDeIngreso } from '../profile/accesoPerfil'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../services/supabase'
 import { Sheet } from '../../components/ui/Sheet'
@@ -27,6 +28,7 @@ export function JugarPage() {
   const usuarioId = useAuth(s => s.supabaseUser?.id)
   const authListo = useAuth(s => s.authListo)
   const { codigo } = useParams()
+  const ubicacion = useLocation()
   const navigate = useNavigate()
   const token = useCallback(() => obtenerTokenJuego(usuarioId ?? ''), [usuarioId])
   const cargar = useCallback(() => cargarMazosPropios(usuarioId ?? ''), [usuarioId])
@@ -40,7 +42,7 @@ export function JugarPage() {
       <Gamepad2 size={32} className="text-swu-accent-texto" />
       <h1 className="text-2xl font-bold">Jugar online</h1>
       <p className="text-swu-muted text-sm">Entrá con tu cuenta de HOLOCRON para jugar una partida virtual con otro usuario.</p>
-      <Link className={`${principal} inline-flex items-center gap-2`} to={`/profile?modo=login&next=${encodeURIComponent(codigo ? `/jugar/sala/${codigo}` : '/jugar')}`}><LogIn size={18} /> Iniciar sesión</Link>
+      <Link className={`${principal} inline-flex items-center gap-2`} to={rutaDeIngreso(ubicacion)}><LogIn size={18} /> Iniciar sesión</Link>
     </section>
   )
   return <EspacioJuego key={`${usuarioId}:${codigo ?? ''}`} usuarioId={usuarioId}

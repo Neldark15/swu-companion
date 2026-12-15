@@ -28,7 +28,7 @@
  */
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { Sparkles, Check, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Sparkles, Check, ChevronLeft, ChevronRight, ScanEye } from 'lucide-react'
 import { LupaCarta } from './LupaCarta'
 import { Carta3D } from '../../components/Carta3D'
 import { Button } from '../../components/ui/Button'
@@ -38,6 +38,8 @@ import { AcabadoDeImagen } from './AcabadoDeImagen'
 import { sonar } from './sonido'
 import { RECETA, chispas, useMenosMovimiento } from './efectos'
 import { ESCALA, NOMBRE_RAREZA, ACABADO, esApaisada, type CartaSacada } from '../../services/sobres'
+
+const CARTAS_POR_SOBRE = 5
 
 type Fase = 'sellado' | 'rasgando' | 'revelando' | 'resumen'
 
@@ -81,6 +83,7 @@ export function AperturaSobre({ indiceSobre, cartas, fallo, alCerrar, alRepetir,
   const [fase, setFase] = useState<Fase>('sellado')
   const [sobre, setSobre] = useState(0)
   const [pos, setPos] = useState(0)
+  // Índice en la tanda completa. Abrir la destacada no cambia el sobre de la grilla.
   const [inspeccion, setInspeccion] = useState<number | null>(null)
   const [girada, setGirada] = useState(false)
   const quieto = useMenosMovimiento()
@@ -103,7 +106,7 @@ export function AperturaSobre({ indiceSobre, cartas, fallo, alCerrar, alRepetir,
   // Cada bloque llega completo en el orden de los sobres que abrió el servidor.
   const grupos = useMemo(() => {
     const sobres: CartaSacada[][] = []
-    if (cartas) for (let i = 0; i < cartas.length; i += 5) sobres.push(cartas.slice(i, i + 5))
+    if (cartas) for (let i = 0; i < cartas.length; i += CARTAS_POR_SOBRE) sobres.push(cartas.slice(i, i + CARTAS_POR_SOBRE))
     return sobres
   }, [cartas])
   const orden = useMemo(() => ordenDeRevelado(grupos[sobre] ?? []), [grupos, sobre])
@@ -368,16 +371,16 @@ export function AperturaSobre({ indiceSobre, cartas, fallo, alCerrar, alRepetir,
 
   // ── Todo lo que salió ────────────────────────────────────────────────
   const lista = grupos[sobre] ?? []
-  const ampliada = inspeccion === null ? undefined : lista[inspeccion]
   const todas = cartas ?? []
-  const mejor = todas.reduce(
-    (a, c) => (ESCALA.indexOf(c.rareza) > ESCALA.indexOf(a.rareza) ? c : a),
-    todas[0],
-  )
+  const ampliada = inspeccion === null ? undefined : todas[inspeccion]
+  // Si hay empate se conserva la primera aparición de la mayor rareza.
+  const destacada = todas.reduce((indice, carta, i) =>
+    ESCALA.indexOf(carta.rareza) > ESCALA.indexOf(todas[indice].rareza) ? i : indice, 0)
+  const mejor = todas[destacada]
 
   return (
     <div>
-      <div className="mb-4 text-center">
+      <div className="mb-2 text-center sm:mb-4">
         <p className="text-[11px] font-black uppercase tracking-[0.22em] text-swu-muted">
           {enTanda ? `${grupos.length} sobres abiertos · ${todas.length} cartas` : 'Sobre abierto'}
         </p>
@@ -387,10 +390,22 @@ export function AperturaSobre({ indiceSobre, cartas, fallo, alCerrar, alRepetir,
             Lo mejor: {NOMBRE_RAREZA[mejor.rareza]}
           </p>
         )}
+        {enTanda && mejor && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            className="mt-2 inline-flex min-h-11 sm:mt-3 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-bold text-swu-text transition-colors"
+            style={{ borderColor: RECETA[mejor.rareza].color, backgroundColor: `${RECETA[mejor.rareza].color}18` }}
+            onClick={e => { e.currentTarget.focus({ preventScroll: true }); setInspeccion(destacada) }}
+          >
+            <ScanEye aria-hidden size={18} color={RECETA[mejor.rareza].color} />
+            Ver destacada · sobre {Math.floor(destacada / CARTAS_POR_SOBRE) + 1}
+          </button>
+        )}
       </div>
 
       {enTanda && (
-        <div className="mx-auto mb-4 flex items-center justify-center gap-3">
+        <div className="mx-auto mb-2 flex items-center justify-center gap-3 sm:mb-4">
           <button type="button" aria-label="Sobre anterior" disabled={sobre === 0}
             onClick={() => setSobre(sobre - 1)} className="grid size-11 place-items-center rounded-lg border border-swu-border disabled:opacity-30">
             <ChevronLeft size={18} />
@@ -406,13 +421,13 @@ export function AperturaSobre({ indiceSobre, cartas, fallo, alCerrar, alRepetir,
           </button>
         </div>
       )}
-      <p className="mb-3 text-center text-xs text-swu-muted">Tocá una carta para verla en 3D.</p>
+      <p className="mb-2 text-center text-xs text-swu-muted sm:mb-3">Tocá una carta para verla en 3D.</p>
       <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
         {lista.map((c, i) => (
           <div key={`${sobre}-${c.cardId}-${i}`} className="carta3d-escena min-w-0">
             <button type="button" aria-haspopup="dialog" aria-label={`Ver en 3D: ${c.carta?.name ?? 'Carta'}, posición ${i + 1}`}
               className="sobre-resumen-carta block w-full rounded-lg text-left"
-              onClick={e => { e.currentTarget.focus({ preventScroll: true }); setInspeccion(i) }}>
+              onClick={e => { e.currentTarget.focus({ preventScroll: true }); setInspeccion(sobre * CARTAS_POR_SOBRE + i) }}>
               <Carta3D
                 intensidad={9}
                 brillo={c.rareza !== 'hiper'}
@@ -447,23 +462,23 @@ export function AperturaSobre({ indiceSobre, cartas, fallo, alCerrar, alRepetir,
       </div>
 
       {ampliada && inspeccion !== null && (
-        <LupaCarta hallazgo={ampliada} contexto={`Sobre ${sobre + 1} · Carta ${inspeccion + 1} de ${lista.length}`}
+        <LupaCarta hallazgo={ampliada} contexto={`Sobre ${Math.floor(inspeccion / CARTAS_POR_SOBRE) + 1} · Carta ${inspeccion % CARTAS_POR_SOBRE + 1} de ${CARTAS_POR_SOBRE}`}
           color={RECETA[ampliada.rareza].color} acabado={ACABADO[ampliada.rareza]}
           alCerrar={() => setInspeccion(null)} />
       )}
       {xpGanado > 0 && (
-        <p className="mt-5 text-center text-[13px] font-bold text-swu-amber">
+        <p className="mt-2 text-center text-[13px] font-bold text-swu-amber sm:mt-5">
           +{xpGanado} XP
         </p>
       )}
 
-      <div className="mt-7 flex flex-col gap-2 sm:flex-row sm:justify-center">
+      <div className="mt-3 flex flex-wrap justify-center gap-2 sm:mt-7">
         {alRepetir && (
-          <Button onClick={alRepetir} className="px-7">
+          <Button onClick={alRepetir} className="sm:px-7">
             {enTanda ? 'Elegir más sobres' : 'Abrir otro'}
           </Button>
         )}
-        <Button variant="secondary" onClick={alCerrar} className="px-7">
+        <Button variant="secondary" onClick={alCerrar} className="sm:px-7">
           <Check size={15} className="mr-1.5" />
           Listo
         </Button>
