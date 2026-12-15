@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from 'react'
-import { Settings, X, Hexagon, ChevronLeft } from 'lucide-react'
+import { Settings, X, ChevronLeft } from 'lucide-react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { NotificationBell } from '../ui/NotificationBell'
 import { moduloDeRuta } from './gruposNavegacion'
 import { BotonActualizar } from '../ui/BotonActualizar'
+import { MoreNav } from './MoreNav'
 
 const menuItems = [
   { label: 'Configuración', path: '/settings' },
@@ -64,12 +65,13 @@ export function Header() {
     <header className="sticky top-0 z-50 bg-swu-surface shadow-[0_4px_10px_#111118] px-3 lg:px-6 py-3 flex items-center justify-between gap-2">
       {/* Left side: Base button (on inner pages) or logo (on home) */}
       <div className="flex min-w-0 flex-1 items-center gap-2">
+        <MoreNav />
         {isHome ? (
           <>
             {/* Mobile: logo */}
             <div className="lg:hidden flex min-w-0 items-center gap-1.5">
-              <span className="text-base sm:text-lg font-extrabold text-swu-amber tracking-tight">HOLOCRON</span>
-              <span className="text-sm sm:text-base font-semibold text-swu-text">SWU</span>
+              <span className="text-sm sm:text-lg font-extrabold text-swu-amber tracking-tight">HOLOCRON</span>
+              <span className="max-[389px]:hidden text-sm sm:text-base font-semibold text-swu-text">SWU</span>
             </div>
             {/* Desktop: page title */}
             <div className="hidden lg:flex items-center gap-3">
@@ -78,15 +80,6 @@ export function Header() {
           </>
         ) : (
           <>
-            {/* Mobile: Back to Base button */}
-            <button
-              onClick={() => navigate('/')}
-              className="lg:hidden flex min-h-11 shrink-0 items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-swu-bg neu-inset text-swu-muted hover:text-swu-accent-texto active:scale-95 transition-all"
-            >
-              <Hexagon size={16} className="text-swu-accent-texto" />
-              <span className="text-xs font-bold tracking-wide">Inicio</span>
-            </button>
-            {/* Mobile: page title next to base button */}
             <span className="lg:hidden min-w-0 truncate text-sm font-semibold text-swu-text">{pageTitle}</span>
             {/* Desktop: breadcrumb style */}
             <div className="hidden lg:flex items-center gap-2">

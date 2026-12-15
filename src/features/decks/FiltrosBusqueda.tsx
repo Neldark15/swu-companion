@@ -56,6 +56,8 @@ import { contarActivos, SIN_FILTROS, type FiltrosAvanzados } from './filtrosAvan
 interface Props {
   valor: FiltrosAvanzados
   onCambio: (f: FiltrosAvanzados) => void
+  /** Si hay filtros rápidos, los quita junto con los avanzados. */
+  onLimpiar?: () => void
   /** Los aspectos que dan el líder y la base. Vacío = todavía no hay mazo. */
   aspectosDelMazo: string[]
 }
@@ -68,8 +70,9 @@ function Ficha({ activa, onClick, children }: {
 }) {
   return (
     <button
+      aria-pressed={activa}
       onClick={onClick}
-      className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+      className={`rounded-lg border px-2.5 min-h-9 text-xs font-semibold transition-colors ${
         activa
           ? 'border-swu-accent bg-swu-accent/20 text-swu-accent-texto'
           : 'border-swu-border bg-swu-surface text-swu-muted'
@@ -80,7 +83,7 @@ function Ficha({ activa, onClick, children }: {
   )
 }
 
-export function FiltrosBusqueda({ valor, onCambio, aspectosDelMazo }: Props) {
+export function FiltrosBusqueda({ valor, onCambio, onLimpiar, aspectosDelMazo }: Props) {
   const [abierto, setAbierto] = useState(false)
   const [vocab, setVocab] = useState<{ rasgos: string[]; palabrasClave: string[] }>({
     rasgos: [], palabrasClave: [],
@@ -113,8 +116,9 @@ export function FiltrosBusqueda({ valor, onCambio, aspectosDelMazo }: Props) {
     <div className="space-y-1.5">
       <div className="flex items-center gap-2">
         <button
+          aria-expanded={abierto}
           onClick={() => setAbierto(o => !o)}
-          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+          className={`flex items-center gap-1.5 rounded-lg border px-2.5 min-h-9 text-xs font-semibold transition-colors ${
             activos > 0
               ? 'border-swu-accent bg-swu-accent/15 text-swu-accent-texto'
               : 'border-swu-border bg-swu-surface text-swu-muted'
@@ -133,12 +137,12 @@ export function FiltrosBusqueda({ valor, onCambio, aspectosDelMazo }: Props) {
           )}
         </button>
 
-        {activos > 0 && (
+        {(activos > 0 || onLimpiar) && (
           <button
-            onClick={() => onCambio(SIN_FILTROS)}
-            className="text-[10px] font-medium text-swu-red-texto"
+            onClick={() => { setBuscaRasgo(''); if (onLimpiar) onLimpiar(); else onCambio(SIN_FILTROS) }}
+            className="ml-auto inline-flex min-h-9 items-center gap-1 text-xs font-medium text-swu-muted hover:text-swu-text"
           >
-            Quitar
+            <X size={14} aria-hidden /> Limpiar filtros
           </button>
         )}
       </div>

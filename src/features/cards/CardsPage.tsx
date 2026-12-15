@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Search, SlidersHorizontal, X, Loader2, Plus, Minus,
   Download, RefreshCw, AlertTriangle, Database, Layers, Heart, Sparkles} from 'lucide-react'
@@ -69,6 +69,7 @@ interface SearchSnapshot {
   selectedCost: number | null
   owned: OwnedFilter
   favoritesOnly: boolean
+  ruta: string
   allPrintings: boolean
   cards: Card[]
   total: number
@@ -118,7 +119,23 @@ export function CardsPage() {
 
   // Se resuelve UNA vez, antes de sembrar el estado: descarta la instantánea
   // si es de otro perfil.
-  const restored = useRef(snapshotFor(currentProfileId ?? null)).current
+  const [params, setParams] = useSearchParams()
+  const { key: ruta } = useLocation()
+  const favoritesOnly = params.get('favoritas') === '1'
+  const setFavoritesOnly = useCallback((activar: boolean) => {
+    if (activar === favoritesOnly) return
+    const siguiente = new URLSearchParams(params)
+    if (activar) siguiente.set('favoritas', '1')
+    else siguiente.delete('favoritas')
+    setParams(siguiente, { replace: true })
+  }, [favoritesOnly, params, setParams])
+  const [restored] = useState(() => {
+    const previa = snapshotFor(currentProfileId ?? null)
+    // Desde Perfil se empieza sin filtros ajenos. Al volver de una carta
+    // se conserva la búsqueda exacta de esta entrada del historial.
+    if (!previa || previa.favoritesOnly !== favoritesOnly) return null
+    return favoritesOnly && previa.ruta !== ruta ? null : previa
+  })
 
   const [query, setQuery] = useState(restored?.query ?? '')
   const [showFilters, setShowFilters] = useState(false)
@@ -129,7 +146,6 @@ export function CardsPage() {
   const [selectedRarity, setSelectedRarity] = useState<string | null>(restored?.selectedRarity ?? null)
   const [selectedCost, setSelectedCost] = useState<number | null>(restored?.selectedCost ?? null)
   const [owned, setOwned] = useState<OwnedFilter>(restored?.owned ?? 'all')
-  const [favoritesOnly, setFavoritesOnly] = useState(restored?.favoritesOnly ?? false)
   /** Apagado de fábrica: el 74% de las filas son variantes de la misma carta. */
   /**
    * «Todas las impresiones» viene ENCENDIDO por defecto.
@@ -219,7 +235,7 @@ export function CardsPage() {
     } catch { /* colección vacía */ }
     try {
       const favs = await db.favoriteCards.toArray()
-      setFavoriteIds(new Set(favs.map(f => f.cardId)))
+      setFavoriteIds(new Set(favs.filter(f => !f.profileId || f.profileId === currentProfileId).map(f => f.cardId)))
     } catch { /* sin favoritos */ }
     // Se marca en cualquier caso, incluso si falló: «no tengo nada» también es
     // una respuesta, y dejarlo en false colgaría la primera búsqueda de
@@ -268,6 +284,7 @@ export function CardsPage() {
       // Los resultados son la foto de un instante; tus ediciones se ven en la
       // fila (el contador es estado aparte y sigue vivo) pero no mueven el
       // conjunto bajo el dedo.
+      if (favoritesOnly && !coleccionLista) return
       if (reset) criterioColeccionRef.current = collectionQtys
 
       const params: SearchParams = {
@@ -302,11 +319,8 @@ export function CardsPage() {
         setLoadingMore(false)
       }
     },
-    // `collectionQtys` NO va acá: se lee por ref y solo en un reset. Estando en
-    // las deps, cada carta agregada recreaba `doSearch` y con él el efecto de
-    // búsqueda — que es justo el ciclo que reseteaba la lista.
     [query, selectedType, selectedAspect, selectedSet, selectedArena, selectedRarity,
-     selectedCost, allPrintings, owned, favoritesOnly, favoriteIds, cards.length],
+     selectedCost, allPrintings, owned, favoritesOnly, favoriteIds, coleccionLista, collectionQtys, cards.length],
   )
 
   // `refreshDb` tiene que ser estable (lo usan botones que no deben recrearse),
@@ -412,7 +426,7 @@ export function CardsPage() {
    * una sola vez, así que la primera búsqueda espera el dato y las ediciones
    * posteriores no mueven nada.
    */
-  const ownedDepKey = owned === 'all' ? '' : `${owned}:${coleccionLista}`
+  const ownedDepKey = owned === 'all' && !favoritesOnly ? '' : `${owned}:${coleccionLista}`
 
   // Búsqueda con retardo SOLO para lo que se teclea.
   useEffect(() => {
@@ -442,7 +456,7 @@ export function CardsPage() {
   const liveRef = useRef<SearchSnapshot | null>(null)
   liveRef.current = {
     query, selectedType, selectedAspect, selectedSet, selectedArena,
-    selectedRarity, selectedCost, owned, favoritesOnly, allPrintings,
+    selectedRarity, selectedCost, owned, favoritesOnly, ruta, allPrintings,
     cards, total, scrollY: 0, dbCount: localCount,
     profileId: currentProfileId ?? null,
   }
@@ -464,7 +478,7 @@ export function CardsPage() {
     setChip(setter, current === value ? null : value)
   }
 
-  const clearFilters = () => {
+  const clearFilters = useCallback(() => {
     skipDebounceRef.current = true
     setSelectedType(null)
     setSelectedAspect(null)
@@ -474,7 +488,7 @@ export function CardsPage() {
     setSelectedCost(null)
     setOwned('all')
     setFavoritesOnly(false)
-  }
+  }, [setFavoritesOnly])
 
   /**
    * Chips activos, en español y con X. Antes los filtros vivían escondidos
@@ -505,7 +519,7 @@ export function CardsPage() {
     if (allPrintings) chips.push({ key: 'printings', label: 'Todas las impresiones', tone: 'cyan', clear: () => setChip(setAllPrintings, false) })
     return chips
   }, [selectedType, selectedAspect, selectedCost, selectedSet, selectedArena,
-      selectedRarity, owned, favoritesOnly, allPrintings])
+      selectedRarity, owned, favoritesOnly, setFavoritesOnly, allPrintings])
 
   /**
    * Los chips de set son los COLECCIONABLES, no los grandes.
@@ -534,7 +548,7 @@ export function CardsPage() {
         run: () => { skipDebounceRef.current = true; clearFilters(); setSelectedSet(newestSet) },
       })
     }
-    if (favoriteIds.size > 0) {
+    if (!favoritesOnly && favoriteIds.size > 0) {
       l.push({
         label: `Mis favoritas (${favoriteIds.size})`,
         run: () => { skipDebounceRef.current = true; clearFilters(); setFavoritesOnly(true) },
@@ -547,7 +561,7 @@ export function CardsPage() {
       })
     }
     return l
-  }, [newestSet, favoriteIds.size, collectionQtys.size])
+  }, [newestSet, favoriteIds.size, collectionQtys.size, favoritesOnly, clearFilters, setFavoritesOnly])
 
   const chipClass = (active: boolean, tone: 'accent' | 'amber' | 'green' | 'purple' = 'accent') => {
     const tones = {
@@ -971,7 +985,7 @@ export function CardsPage() {
         </button>
       )}
 
-      {!loading && hasSearched && cards.length === 0 && (
+      {!loading && hasSearched && cards.length === 0 && !(favoritesOnly && favoriteIds.size === 0) && (
         <div className="text-center py-12">
           <Search size={36} className="mx-auto text-swu-muted/40 mb-3" />
           <p className="text-sm text-swu-muted">No se encontraron cartas</p>
@@ -1001,7 +1015,7 @@ export function CardsPage() {
         </div>
       )}
 
-      {favoritesOnly && favoriteIds.size === 0 && (
+      {favoritesOnly && coleccionLista && favoriteIds.size === 0 && (
         <div className="text-center py-6">
           <Heart size={28} className="mx-auto text-swu-muted/40 mb-2" />
           <p className="text-xs text-swu-muted">

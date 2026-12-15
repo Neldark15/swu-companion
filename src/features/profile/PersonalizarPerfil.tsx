@@ -152,63 +152,53 @@ export function PersonalizarPerfil() {
     })
   }
 
-  /**
-   * La portada es UNA sola carta: tocarla de nuevo la quita.
-   *
-   * Se guarda AL INSTANTE, no al tocar «Guardar» abajo. Es lo que la gente
-   * espera —«elegí la portada» debería quedar elegida— y evita el caso real que
-   * reportó Nel: eligió la portada, no volvió a tocar Guardar, y no se guardó.
-   */
-  const elegirPortada = (id: string) => {
-    const nuevo = p.banner_card_id === id ? null : id
-    setP(prev => ({ ...prev, banner_card_id: nuevo }))
-    setOk(false)
-    void guardarPersonalizacion(uid, { banner_card_id: nuevo }).then(r => {
-      if (r.ok) setOk(true)
-      else setError(r.error ?? 'No se pudo guardar la portada.')
-    })
-  }
-
-  /**
-   * Guardar el planeta AL INSTANTE, como la portada.
-   *
-   * Es el mismo fallo que ya se arregló para la portada y volvió a aparecer
-   * acá: la vista previa cambia EN VIVO al mover un deslizador, así que uno da
-   * por hecho que ya quedó guardado y se va de la pantalla sin tocar
-   * «Guardar». Medido en producción antes de arreglarlo: 7 personas le pusieron
-   * nombre a su planeta —el campo está pegado al botón— y solo 2 tenían los
-   * colores. O sea que cinco eligieron su mundo y lo perdieron.
-   *
-   * Los deslizadores van con antirrebote: mover uno dispara decenas de
-   * cambios y no hace falta una escritura por píxel.
-   */
+  // Un solo envío pendiente por perfil. Combinar los controles evita que
+  // mover mares y cráteres seguidos descarte el cambio del primer control.
+  const pendiente = useRef<Partial<Personalizacion>>({})
   const temporizador = useRef<number | null>(null)
+  const cola = useRef(Promise.resolve())
+  const enviar = useCallback((cambios: Partial<Personalizacion>, manual = false) => {
+    cola.current = cola.current.then(async () => {
+      const r = await guardarPersonalizacion(uid, cambios)
+      if (!r.ok) setError(r.error ?? 'No se pudieron guardar los cambios.')
+      else if (manual) setOk(true)
+    }).catch(() => setError('No se pudieron guardar los cambios. Intentá de nuevo.'))
+    return cola.current
+  }, [uid])
+
+  const guardarPendiente = useCallback(() => {
+    if (temporizador.current !== null) window.clearTimeout(temporizador.current)
+    temporizador.current = null
+    const cambios = pendiente.current
+    pendiente.current = {}
+    if (Object.keys(cambios).length) void enviar(cambios)
+  }, [enviar])
+
   const guardarPlaneta = useCallback((parche: Partial<Personalizacion>, alInstante: boolean) => {
     setP(prev => ({ ...prev, ...parche }))
     setOk(false)
-    if (temporizador.current) window.clearTimeout(temporizador.current)
-    const escribir = () => {
-      void guardarPersonalizacion(uid, parche).then(r => {
-        if (r.ok) setOk(true)
-        else setError(r.error ?? 'No se pudo guardar tu planeta.')
-      })
-    }
-    if (alInstante) escribir()
-    else temporizador.current = window.setTimeout(escribir, 600)
-  }, [uid])
+    pendiente.current = { ...pendiente.current, ...parche }
+    if (temporizador.current !== null) window.clearTimeout(temporizador.current)
+    if (alInstante) guardarPendiente()
+    else temporizador.current = window.setTimeout(guardarPendiente, 600)
+  }, [guardarPendiente])
 
-  // Si te vas de la pantalla con un deslizador a medio asentar, se escribe
-  // igual: perder el cambio por medio segundo sería el mismo bug otra vez.
-  useEffect(() => () => { if (temporizador.current) window.clearTimeout(temporizador.current) }, [])
+  const elegirPortada = (id: string) => {
+    const cambio = { banner_card_id: p.banner_card_id === id ? null : id }
+    setP(prev => ({ ...prev, ...cambio }))
+    setOk(false)
+    void enviar(cambio)
+  }
+
+  useEffect(() => guardarPendiente, [guardarPendiente])
 
   const guardar = async () => {
     setError(null)
     setOk(false)
     setGuardando(true)
-    const r = await guardarPersonalizacion(uid, p)
+    guardarPendiente()
+    await enviar(p, true)
     setGuardando(false)
-    if (!r.ok) { setError(r.error ?? 'No se pudo guardar.'); return }
-    setOk(true)
   }
 
   if (cargando) {
@@ -216,7 +206,7 @@ export function PersonalizarPerfil() {
   }
 
   return (
-    <div className="space-y-4">
+    <fieldset className="min-w-0 space-y-4" disabled={guardando}>
       {/* ── Mi planeta ──
           Va primero porque es lo nuevo y lo que más se ve: en /galaxia cada
           jugador ES un planeta, y hasta ahora ninguno tenía nombre. */}
@@ -338,7 +328,7 @@ export function PersonalizarPerfil() {
         </h4>
         <input
           value={p.planet_name ?? ''}
-          onChange={e => setP({ ...p, planet_name: e.target.value })}
+          onChange={e => { setOk(false); setP({ ...p, planet_name: e.target.value }) }}
           maxLength={24}
           placeholder="Ponele nombre a tu mundo"
           aria-label="Nombre de mi planeta"
@@ -502,19 +492,19 @@ export function PersonalizarPerfil() {
       </section>
 
       {error && (
-        <div className="flex items-start gap-2 text-[11px] text-swu-red-texto bg-swu-red/10 border border-swu-red/30 rounded-lg px-3 py-2">
+        <div role="alert" className="flex items-start gap-2 text-[11px] text-swu-red-texto bg-swu-red/10 border border-swu-red/30 rounded-lg px-3 py-2">
           <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" aria-hidden /> {error}
         </div>
       )}
       {ok && (
         <div className="flex items-center gap-2 text-[11px] text-swu-green bg-swu-green/10 border border-swu-green/30 rounded-lg px-3 py-2">
-          <Check size={13} aria-hidden /> Guardado. Así se ve tu perfil público.
+          <Check size={13} aria-hidden /> Perfil público guardado.
         </div>
       )}
 
       <Button block onClick={() => void guardar()} loading={guardando}>
-        <Save size={15} aria-hidden /> Guardar
+        <Save size={15} aria-hidden /> Guardar perfil público
       </Button>
-    </div>
+    </fieldset>
   )
 }
