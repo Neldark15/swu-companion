@@ -427,11 +427,12 @@ export function TournamentsView() {
                         </p>
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold text-swu-text truncate leading-tight">{e.name}</p>
+                        <p className="text-xs font-semibold text-swu-text leading-tight break-words">{e.name}</p>
                         <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-swu-muted font-mono">
                           <span className="truncate">{[e.city, e.country].filter(Boolean).join(' · ')}</span>
                           {/* Solo si la fuente lo publica: un 0 no significa
                               «nadie inscrito», significa «no lo dicen». */}
+                          {e.capacity && <span className="shrink-0">{e.capacity} cupos</span>}
                           {e.players > 0 && (
                             <span className="flex items-center gap-0.5 flex-shrink-0">
                               <Users size={9} aria-hidden />{e.players}
@@ -440,7 +441,11 @@ export function TournamentsView() {
                         </div>
                       </div>
                       <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                        <Chip tone={TONO_FORMATO[e.format] ?? 'neutral'}>{e.format}</Chip>
+                        {e.format && (
+                          <span className="max-w-28 text-right text-xs text-swu-muted">
+                            {TONO_FORMATO[e.format] ? <Chip tone={TONO_FORMATO[e.format]}>{e.format}</Chip> : e.format}
+                          </span>
+                        )}
                         <span className={`text-[9px] font-mono ${dias <= 7 ? 'text-swu-amber' : 'text-swu-muted'}`}>
                           {cuenta(dias)}
                         </span>
@@ -598,7 +603,7 @@ export function TournamentsView() {
                     className="w-full flex items-center gap-2.5 bg-swu-surface rounded-lg border border-swu-border px-2.5 py-2 text-left active:scale-[0.99] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-swu-accent"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-swu-text truncate leading-tight">{t.name}</p>
+                      <p className="text-xs font-semibold text-swu-text leading-tight break-words">{t.name}</p>
                       <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-swu-muted font-mono">
                         <span>{fecha(t.date)}</span>
                         <span className="truncate">{t.country}</span>
@@ -677,7 +682,7 @@ export function TournamentsView() {
                           href={s.decklistUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          aria-label={`Ver la lista de ${s.player} en melee.gg`}
+                          aria-label={`Ver la lista de ${s.player}`}
                           className="text-swu-cyan p-1.5 flex-shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-swu-accent"
                         >
                           <ExternalLink size={14} aria-hidden />
@@ -738,7 +743,7 @@ export function TournamentsView() {
             </ul>
           </div>
           <p className="text-[11px] text-swu-muted">
-            Las listas completas abren en melee.gg, que es donde viven.
+            Las listas completas se abren en SWU Competitive Hub o Melee.
           </p>
         </div>
       </Sheet>

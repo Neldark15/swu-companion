@@ -57,6 +57,7 @@ export interface HubUpcoming {
   country: string
   /** Inscritos según la fuente. 0 = todavía no lo publica. */
   players: number
+  capacity?: number
 }
 
 export interface HubSource {

@@ -12,6 +12,26 @@ Registro compartido entre Claude y ChatGPT. **La entrada más nueva va arriba.**
 
 ---
 
+## 2026-12-15 · ChatGPT · Recuperar resultados y agenda externos de Meta (17)
+
+**Qué cambió**
+
+La revisión visual en producción detectó que la pestaña de torneos no podía leer el HTML nuevo de SWU Competitive Hub. El adaptador lee el período completo incluido en la página, normaliza fechas, distingue capacidad de inscripciones y reconoce los enlaces a mazos del Hub y de Melee. Resultados y agenda permiten nombres en varias líneas.
+
+**Archivos**
+
+`api/swu-events.ts`, `scripts/swu-events.test.mts`, `src/services/tournamentsService.ts` y `src/features/meta/TournamentsView.tsx`.
+
+**Cómo verificar**
+
+Ejecutar `npx tsx --test scripts/swu-events.test.mts`. Comparar Meta → Torneos a tres y seis meses, abrir el detalle de un evento, pasar a Próximos y probar Matchups. Con muestras de las páginas actuales se verificaron en móvil y escritorio 226 y 443 resultados respectivamente, 91 eventos en agenda y 24 enlaces de mazo en un torneo. Los totales varían con la fecha.
+
+**Pendiente / notas para el siguiente**
+
+La fuente sigue siendo externa. Si cambia la estructura, comprobar el total publicado antes de dar por válida la tabla visible. No se agregaron descargas ni consultas a la base de datos de jugadores.
+
+---
+
 ## 2026-12-15 · ChatGPT · Guardado, acceso y lectura en móvil y escritorio (11–18)
 
 **Qué cambió**

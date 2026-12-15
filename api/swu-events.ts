@@ -2,7 +2,7 @@
  * /api/swu-events — proxy de solo lectura a swu-competitivehub.com
  *
  * Devuelve JSON ya parseado con los últimos torneos y el top de cada uno.
- * La fuente es un WordPress comunitario que sirve HTML; acá se traduce a datos
+ * La fuente es un sitio comunitario que sirve HTML; acá se traduce a datos
  * y se cachea fuerte, para que 16 personas mirando el meta produzcan UNA
  * descarga y no dieciséis.
  *
@@ -278,32 +278,98 @@ export interface HubTournament {
   base: string | null
 }
 
+type Fila = Record<string, unknown>
+
+const esFila = (v: unknown): v is Fila => v !== null && typeof v === 'object' && !Array.isArray(v)
+const cadena = (valor: unknown) => typeof valor === 'string' ? valor.trim().replace(/^\$\$/, '$') : ''
+const nombre = (valor: unknown) => esFila(valor) ? cadena(valor.nom) : ''
+const identidad = (valor: unknown) => {
+  const carta = nombre(valor)
+  return carta && !isUnknown(carta) ? carta : null
+}
+
 /**
- * `filas` es cuántos `<tr>` traía la tabla. Sirve para distinguir «la fuente
- * no tiene torneos» de «la fuente cambió de formato y descartamos todo»: sin
- * ese dato, un rediseño del sitio se serviría como un 200 con lista vacía y se
- * quedaría 6 h en la CDN.
+ * La tabla visible ahora está paginada. El HTML trae también las filas de
+ * todas las páginas en fragmentos de texto de Next. Solo se leen datos JSON,
+ * sin ejecutar scripts ni pedir páginas adicionales. Un registro puede
+ * empezar en un fragmento y terminar en el siguiente.
  */
+function filasPublicadas(html: string, campo: 'lignes' | 'events'): Fila[] | null {
+  const partes: string[] = []
+  for (const bloque of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
+    const json = /^self\.__next_f\.push\((\[1,[\s\S]*\])\);?$/.exec(bloque[1].trim())?.[1]
+    if (!json) continue
+    try {
+      const parte: unknown = JSON.parse(json)
+      if (Array.isArray(parte) && typeof parte[1] === 'string') partes.push(parte[1])
+    } catch { /* Una parte incompleta no es un registro. */ }
+  }
+
+  // El contador permite detectar tanto un cambio de esquema como una
+  // descarga parcial. Nunca calcular tendencias con solo la primera página.
+  const total = /Showing \d+ to \d+ of ([\d,]+) entries/i.exec(html)
+  const esperadas = total ? Number(total[1].replaceAll(',', '')) : null
+  for (const linea of partes.join('').split('\n')) {
+    if (!linea.includes('"' + campo + '":')) continue
+    let filas: Fila[] | null = null
+    try {
+      JSON.parse(linea.slice(linea.indexOf(':') + 1), (key, valor) => {
+        if (key === campo && Array.isArray(valor) && valor.length && valor.every(esFila) &&
+            (esperadas === null || valor.length === esperadas) &&
+            (campo === 'lignes' ? 'href' in valor[0] : 'permalink' in valor[0])) {
+          filas = valor
+        }
+        return valor
+      })
+    } catch { continue }
+    if (filas) return filas
+  }
+  const tabla = campo === 'events' ? 'tableUpcoming' : 'tableTournaments'
+  if (esperadas && esperadas > rowsOf(tbody(html, tabla)).length) {
+    throw new HubError(502, 'la fuente entregó una tabla incompleta')
+  }
+  return null
+}
+
+function slugDeEvento(href: string): string | null {
+  const parte = /^(?:https?:\/\/(?:www\.)?swu-competitivehub\.com)?\/event\/([^/?#]+)\/?$/i.exec(href)?.[1]
+  if (!parte) return null
+  try {
+    return decodeURIComponent(parte)
+  } catch {
+    return null
+  }
+}
+
+function fechaISO(fecha: string) {
+  const partes = /^(\d{4})[-/]?(\d{2})[-/]?(\d{2})$/.exec(fecha)
+  return partes ? partes.slice(1).join('-') : ''
+}
+
+/** filas permite distinguir una tabla vacía de una que no pudimos interpretar. */
 export function parseList(html: string): { tournaments: HubTournament[]; filas: number } {
   const out: HubTournament[] = []
+  const publicadas = filasPublicadas(html, 'lignes')
+  if (publicadas) {
+    for (const fila of publicadas) {
+      const slug = slugDeEvento(cadena(fila.href))
+      const date = fechaISO(cadena(fila.date))
+      const name = cadena(fila.nom)
+      if (!slug || !date || !name) throw new HubError(502, 'resultado incompleto en la fuente')
+      out.push({
+        slug, date, name, country: nombre(fila.pays), level: nombre(fila.niveau),
+        players: Number(fila.joueurs) || 0, set: cadena(fila.set),
+        leader: identidad(fila.leader), base: identidad(fila.base),
+      })
+    }
+    return { tournaments: out, filas: publicadas.length }
+  }
+
   const filas = rowsOf(tbody(html, 'tableTournaments'))
   for (const row of filas) {
     const c = cellsOf(row)
-    if (c.length !== 8) continue // fila con forma inesperada: se descarta entera
-
-    const href = /href="https?:\/\/[^"]*\/event\/([^"/]+)\/?"/i.exec(c[1])
-    if (!href) continue
-    // Se devuelve DECODIFICADO. Dos eventos reales (Taiwán y Beijing) llevan
-    // CJK percent-encodeado en el href; si se publicara así, el cliente lo
-    // volvería a codificar, Vercel lo decodificaría una sola vez y el `%`
-    // sobreviviente haría fallar la gramática del slug. `encodeSlug` lo
-    // reconstruye tal cual para consultar a la fuente.
-    let slug: string
-    try {
-      slug = decodeURIComponent(text(href[1]))
-    } catch {
-      continue // percent-encoding roto: no es un evento que podamos pedir
-    }
+    if (c.length !== 8) continue
+    const slug = slugDeEvento(/href="([^"]+)"/i.exec(c[1])?.[1] ?? '')
     if (!slug) continue
 
     const win = alts(c[2])
@@ -312,7 +378,7 @@ export function parseList(html: string): { tournaments: HubTournament[]; filas: 
     out.push({
       slug,
       name: text(c[1]),
-      date: text(c[0]),
+      date: fechaISO(text(c[0])) || text(c[0]),
       level: text(c[4]),
       // `||` y no `??`: un alt presente pero VACÍO tiene que caer al texto de
       // la celda, y `??` solo cubre undefined.
@@ -334,6 +400,7 @@ export interface HubUpcoming {
   country: string
   /** Inscritos según la fuente. 0 = no lo publica todavía. */
   players: number
+  capacity?: number
 }
 
 /**
@@ -342,19 +409,35 @@ export interface HubUpcoming {
  */
 export function parseUpcoming(html: string): { events: HubUpcoming[]; filas: number } {
   const out: HubUpcoming[] = []
+  const publicadas = filasPublicadas(html, 'events')
+  if (publicadas) {
+    for (const fila of publicadas) {
+      const date = fechaISO(cadena(fila.date))
+      const name = cadena(fila.name)
+      if (!date || !name) throw new HubError(502, 'evento incompleto en la agenda')
+      out.push({
+        date, name, city: cadena(fila.city), country: cadena(fila.country),
+        format: cadena(fila.structure) || cadena(fila.level),
+        // La columna actual es capacidad de la sede, no inscripciones.
+        players: 0, capacity: Number(fila.players) || undefined,
+      })
+    }
+    return { events: out.sort((a, b) => a.date.localeCompare(b.date)), filas: publicadas.length }
+  }
   const filas = rowsOf(tbody(html, 'tableUpcoming'))
   for (const row of filas) {
     const c = cellsOf(row)
-    if (c.length !== 8) continue
-    const date = text(c[0])
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue
-    const players = parseInt(text(c[5]), 10)
+    if (c.length !== 8 && c.length !== 9) continue
+    const date = fechaISO(text(c[0]))
+    if (!date) continue
+    const players = c.length === 8 ? parseInt(text(c[5]), 10) : 0
     out.push({
       date,
       name: text(c[1]),
       format: text(c[2]),
       city: text(c[3]),
       country: alts(c[4])[0] || text(c[4]),
+      capacity: c.length === 9 ? parseInt(text(c[6]), 10) || undefined : undefined,
       players: Number.isFinite(players) ? players : 0,
     })
   }
@@ -372,27 +455,28 @@ export interface HubStanding {
 
 export function parseEvent(html: string): { standings: HubStanding[]; filas: number } {
   const out: HubStanding[] = []
-  const filas = rowsOf(tbody(html, 'tableResults'))
+  // El HTML nuevo conserva las cuatro columnas y añade una fila vacía que
+  // también se emite cuando sí hay resultados. No es un puesto ni un error.
+  const filas = rowsOf(tbody(html, 'tableResults')).filter(row =>
+    !/^\s*<td\b[^>]*\bcolspan=["']4["'][^>]*>\s*No matching entries\s*<\/td>\s*$/i.test(row))
   for (const row of filas) {
     const c = cellsOf(row)
     if (c.length !== 4) continue
-
     const place = parseInt(text(c[0]), 10)
     if (!Number.isFinite(place)) continue
 
     const id = alts(c[1])
-    const href = /href="(https:\/\/melee\.gg\/Decklist\/View\/[0-9a-f-]{36})"/i.exec(c[2])
-
+    // Antes apuntaban a Melee. Ahora el Hub aloja la lista en una ruta numérica.
+    const href = /<a\b[^>]*\shref=["'](https:\/\/melee\.gg\/Decklist\/View\/[0-9a-f-]{36}|\/decklist\/\d+\/?)["']/i.exec(c[2])?.[1]
     out.push({
       place,
       player: text(c[3]),
       leader: id[0] && !isUnknown(id[0]) ? id[0] : null,
       base: id[1] && !isUnknown(id[1]) ? id[1] : null,
-      decklistUrl: href ? href[1] : null,
+      decklistUrl: href?.startsWith('/') ? SITE + href : href ?? null,
     })
   }
-  // La fuente los emite de peor a mejor: la primera fila es el último puesto y
-  // la última es el campeón. Ordenar acá evita que la UI corone al equivocado.
+  // El orden de origen cambió entre las dos versiones.
   return { standings: out.sort((a, b) => a.place - b.place), filas: filas.length }
 }
 
