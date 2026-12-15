@@ -5067,3 +5067,7 @@ El constructor escribe en IndexedDB antes de sincronizar. `pendienteNube` perten
 Los enlaces de acceso usan `rutaDeIngreso` y `destinoTrasAcceso` para conservar ruta y consulta internas. La selección del torneo viaja en el estado del navegador. El código de invitación se precarga y la persona confirma su ingreso. Instalar la PWA y acceder a la cuenta son opciones distintas. Los permisos continúan en AuthGate y en la base.
 
 Ajustes admite `#avisos`, `#apariencia` y `#datos`. La gestión de Mi Botín se abre con `/collection?panel=gestion` y al cerrar se quita solo ese parámetro.
+
+### 5ad. Meta y las tablas paginadas del Hub (2026-12-15)
+
+El Hub ahora sirve una tabla con solo la primera página y los datos completos en fragmentos de Next.js dentro del mismo HTML. En la comprobación, la tabla de resultados tenía 50 de 226 filas y la agenda 25 de 91. `filasPublicadas` reúne los fragmentos de texto y procesa JSON sin ejecutar JavaScript. Si la tabla está incompleta y no se puede recuperar el total, se informa el error para evitar estadísticas parciales. Siguen vigentes los límites de origen, consultas, tamaño, frecuencia y caché del proxy. Ver `scripts/swu-events.test.mts`.
