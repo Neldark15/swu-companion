@@ -5053,3 +5053,9 @@ La regresión de Dexie está en `scripts/torneos-caseros-archivo.test.mts`. La p
 `/torneos?t=mis-resultados` muestra los comprobantes de la cuenta activa. Archivo admite `q` y separa las actas locales de las clasificaciones publicadas. Un casero comparte los pareos de la ronda como texto. El enlace público se construye solo al disponer del código que devolvió la publicación.
 
 Cada cambio de sede, período, pestaña o recarga de Ranking identifica una consulta distinta. El filtro por fuente se calcula sobre esos datos. Progreso diferencia fallo de lista vacía. El historial de Amistosas marca un punto solo para quien ganó una partida confirmada.
+
+### 5ab. Navegación y filtros de cartas (2026-12-15)
+
+En móvil el directorio de módulos se abre desde Header y usa los grupos compartidos con escritorio. Inicio coloca la mesa y los atajos debajo de TarjetaJugador. Perfil separa la cuenta de la personalización pública. Portada y apariencia del planeta se envían automáticamente, agrupando cambios rápidos de distintos controles. El nombre del planeta, los aspectos y la vitrina se confirman con «Guardar perfil público».
+
+`/cards?favoritas=1` activa Favoritas. Un conjunto vacío de identificadores da cero coincidencias. Para omitir el filtro se usa `undefined`. Mi Botín restaura la vista durante la navegación de la pestaña, asociada al perfil. El constructor pasa `allowedAspects` y `requireComplete` a la búsqueda. Los aspectos se aplican sobre el catálogo antes de calcular el total y recortar las páginas. Si la descarga falla con el catálogo incompleto el editor ofrece reintentar. Ver `scripts/busqueda-mazo.test.mts`.

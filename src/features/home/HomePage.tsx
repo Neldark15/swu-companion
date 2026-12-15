@@ -36,7 +36,7 @@ import {
 // El planeta anillado ya estaba dibujado para el tema «Planetas» de la Trivia.
 // El ícono de una cosa es el de esa cosa: se reusa, no se dibuja otro.
 import { PlanetaAnilladoIcon } from '../trivia/iconosTrivia'
-import { HudPanel, HudCorners, HexIcon } from '../../components/Hud'
+import { HudPanel, HexIcon } from '../../components/Hud'
 import { NoticiasSection } from './NoticiasSection'
 import { CartaDelDia } from './CartaDelDia'
 import { DondeJugar } from './DondeJugar'
@@ -141,7 +141,6 @@ interface Sistema {
  */
 const sistemasInicio: Sistema[] = [
   // ── Jugar: lo de la mesa, en vivo o para dejar registro ──
-  { icon: ChanceCubeIcon,  label: 'Contador de daños', tone: 'cyan', to: '/contador', cat: 'jugar' },
   { icon: BlasterIcon, label: 'Amistosas',    tone: 'green',  to: '/amistosas',  cat: 'jugar' },
   // Duelo ocupa el hueco que dejó el Holocrón, y no es un cambio de rótulo:
   // esa casilla era el ÚNICO salto de un toque desde Inicio hacia el tracker
@@ -152,7 +151,6 @@ const sistemasInicio: Sistema[] = [
   { icon: DeathStarIcon,   label: 'Misiones',     tone: 'amber',  to: '/misiones',   cat: 'jugar', auth: true },
 
   // ── Competir: torneos, ranking y meta ──
-  { icon: MandoTrophyIcon, label: 'Torneos',      tone: 'amber',  to: '/torneos',    cat: 'competir' },
   { icon: AgendaIcon,     label: 'Calendario',   tone: 'cyan',   to: '/calendario', cat: 'competir' },
   { icon: MetaHoloIcon,       label: 'Meta',         tone: 'cyan',   to: '/meta',       cat: 'competir' },
   { icon: BeskarIcon,      label: 'Ranking', tone: 'amber',  to: '/rank',       cat: 'competir', auth: true },
@@ -410,12 +408,6 @@ export function HomePage() {
           misma tarjeta del perfil —nivel, rango, país y barra de XP—, que sí
           dice algo nuevo cada vez que entrás. Es el MISMO componente que usa
           Mi Perfil, para que las dos pantallas no se contradigan. */}
-      {/* La transmisión destacada, arriba del todo cuando hay una cerca. El
-          push llega a 13 de 39 cuentas; los otros dos tercios se enteran acá. */}
-      <div className="px-4 pt-4">
-        <AvisoTransmision />
-      </div>
-
       <div className="px-4 pt-4">
         <TarjetaJugador
           perfil={currentProfile}
@@ -425,19 +417,22 @@ export function HomePage() {
         />
       </div>
 
-      {/* ── Ligas y torneos actuales ──
-          Justo debajo de la tarjeta, por pedido de Nel: es lo que tiene fecha.
-          Una liga con plazo y el torneo del sábado son compromisos con hora y
-          lugar, y el día que toca es lo único que la persona abre la app a
-          mirar — por eso no van en la cuadrícula de módulos, donde serían una
-          casilla de 60 px entre veinte.
+      <div className="px-4 pt-4 empty:hidden"><ContinuarMesa /></div>
+      <nav aria-label={tI('Accesos rápidos', 'Quick actions')} className="mb-3 grid grid-cols-3 gap-2 px-4 pt-3 sm:gap-3">
+        {[
+          { to: '/contador', label: tI('Contador', 'Counter'), icon: ChanceCubeIcon, estilo: 'border-swu-cyan/40 bg-swu-cyan/10 text-swu-cyan' },
+          { to: '/scan', label: tI('Escanear carta', 'Scan card'), icon: ScanLine, estilo: 'border-swu-border bg-swu-surface text-swu-text' },
+          { to: '/torneos', label: tI('Torneos', 'Tournaments'), icon: MandoTrophyIcon, estilo: 'border-swu-amber/40 bg-swu-amber/10 text-swu-amber' },
+        ].map(({ to, label, icon: Icon, estilo }) => (
+          <button key={to} onClick={() => navigate(to)}
+            className={`flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border px-1 py-3 text-xs font-bold leading-tight transition-colors hover:border-current active:scale-[0.98] sm:min-h-16 sm:flex-row sm:text-sm ${estilo}`}>
+            <Icon size={23} aria-hidden />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
 
-          Cada pieza decide sola si se dibuja: la liga solo para quien puede
-          entrar (creador, staff, inscrito o probador) y el torneo solo si estás
-          inscrito. Y el RÓTULO también se calla si las dos se callan: la regla
-          `.seccion-ligas:has(> .seccion-ligas-cuerpo:empty)` de index.css lo
-          esconde. Un título encima de nada es un hueco en cada visita, y esa es
-          la situación de casi toda la comunidad casi todos los días. */}
+      {/* Los compromisos activos preceden a los avisos y las misiones. */}
       <section className="seccion-ligas" aria-label={tI('Ligas y torneos actuales', 'Current leagues & tournaments')}>
         {renderSeparador('Ligas y torneos actuales', 'cyan')}
         <div className="seccion-ligas-cuerpo">
@@ -446,7 +441,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <div className="px-4 pt-4 empty:hidden"><ContinuarMesa /></div>
+      <div className="px-4 pt-4 empty:hidden"><AvisoTransmision /></div>
 
       {/* El sobre de las 8 de la mañana. Va primero porque es lo que acaba de
           pasar, y se puede cerrar: el sobre no se gasta al ocultar el aviso. */}
@@ -533,39 +528,6 @@ export function HomePage() {
       <AvisoPerfil />
       <AvisoUbicacion />
 
-      {/* ── Acción principal ── */}
-      <div className="px-4 pt-3 flex gap-3">
-        <button onClick={() => navigate('/galaxia')} className="flex-1 min-w-0 active:scale-[0.98] transition-transform">
-          <HudPanel tone="cyan" glow fill="bg-swu-cyan/[0.08]">
-            <div className="relative flex items-center gap-3 px-3 py-3.5">
-              <HudCorners tone="cyan" />
-              <HexIcon tone="cyan" size={38}><StarfighterIcon size={17} aria-hidden /></HexIcon>
-              {/* `min-w-0` y sin `nowrap`: un ítem flex arranca en
-                  `min-width: auto` y no se deja encoger bajo su contenido; sin
-                  esto el rótulo impone su ancho intrínseco y la fila se pasa del
-                  teléfono (medido con «REGISTRAR DUELO»: +38 px a 320). Se deja
-                  igual por si el rótulo crece. */}
-              <span className="flex-1 min-w-0 text-left text-[13px] font-extrabold text-white tracking-wide leading-tight">
-                LA GALAXIA
-              </span>
-              <ChevronRight size={16} className="text-swu-cyan flex-shrink-0" aria-hidden />
-            </div>
-          </HudPanel>
-        </button>
-
-        <button onClick={() => navigate('/scan')} className="w-[30%] flex-shrink-0 active:scale-[0.98] transition-transform">
-          <HudPanel tone="neutral">
-            <div className="relative flex flex-col items-center justify-center gap-1.5 px-2 py-3.5 h-full">
-              <HudCorners tone="neutral" />
-              <ScanLine size={20} className="text-swu-muted" aria-hidden />
-              <span className="text-[9px] font-mono font-bold tracking-[0.15em] uppercase text-swu-muted text-center leading-tight">
-                Escanear<br />carta
-              </span>
-            </div>
-          </HudPanel>
-        </button>
-      </div>
-
       {/* ── Marcador ── */}
       {marcadores && (
         <div className="px-4 pt-3">
@@ -599,7 +561,7 @@ export function HomePage() {
           Una franja por cada cosa que la persona VIENE A HACER (Jugar,
           Competir, Construir…), en vez de una sola cuadrícula plana. Cada
           categoría se dibuja solo si tiene al menos una casilla visible: sin
-          sesión, «Jugar» igual muestra Contador y Amistosas, pero «Colección»
+          sesión, «Jugar» igual muestra Amistosas, pero «Colección»
           —toda con auth— no aparece, y su separador tampoco. */}
       {CATEGORIAS.map(({ id, titulo, icono: IconoCat, tono }) => {
         const items = mainSystems.filter(

@@ -12,6 +12,20 @@ Registro compartido entre Claude y ChatGPT. **La entrada más nueva va arriba.**
 
 ---
 
+## 2026-12-15 · ChatGPT · Inicio, Ranking, Perfil, Mi Botín y mazos (06–10)
+
+**Qué cambió**
+Inicio conserva la tarjeta y prioriza la mesa y las acciones rápidas. El menú móvil reúne los módulos con buscador. Ranking muestra el puesto y permite saltar a la fila propia. Perfil separa cuenta y vitrina y enlaza a Favoritas. Mi Botín recupera filtros y posición al volver de una carta, con el borrado dentro de Gestión. El constructor aplica los aspectos antes de paginar e incluye reintento.
+
+**Archivos**
+Header y MoreNav, pantallas de home, missions, rank, profile, cards, collection y decks, servicio swuApi y prueba de búsqueda de mazos.
+
+**Cómo verificar**
+Ejecutar `npm run build`, `npm run lint`, `npm run misiones`, `npm run torneos-puerta`, `npm run ranking-fuentes`, `npm run foto-perfil`, `npm run embebidos-perfil`, `npm run precon`, `npm run agrupar-coste` y `npx tsx scripts/busqueda-mazo.test.mts`. En móvil abrir Menú y buscar sin tildes. Probar «Ir a mi fila», editar ambos perfiles, quitar el filtro Favoritas y volver de una carta en Mi Botín. En mazos usar «De mis aspectos» y cargar más de 30.
+
+**Notas**
+Sin migraciones. Los flujos de cuenta, colección y mazos se verificaron con datos de prueba. La prueba del escáner cubre la entrada desde Mi Botín. Ver §5ab.
+
 ## 2026-12-15 · ChatGPT · Ranking, Amistosas y torneos (01–05)
 
 **Qué cambió**

@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { db } from '../../services/db'
 import {
-  searchCards, getCardById, getCardsByIds, ensureFreshDatabase,
+  type SearchParams, getCardById, getCardsByIds, ensureFreshDatabase,
   subscribeDbLoadProgress, COST_MAX_BUCKET, type DbLoadProgress,
 } from '../../services/swuApi'
 import { agruparPorCoste } from '../../services/cardSort'
@@ -14,11 +14,13 @@ import { validateDeck, canAddCard, getEffectiveMinDeckSize, getFormatRules } fro
 import { syncDeckToCloud } from '../../services/sync'
 import { updateMissionProgress } from '../../services/missionService'
 import { useAuth } from '../../hooks/useAuth'
+import { Button } from '../../components/ui/Button'
+import { useBusquedaMazo } from './useBusquedaMazo'
 import { CardImage } from '../../components/CardImage'
 import { CardPreviewSheet } from '../../components/CardPreviewSheet'
 import { ExportDeckModal } from './ExportDeckModal'
 import { listFaceUrl, listFaceFit } from '../../services/cardArt'
-import { translateType, translateAspect } from '../../services/translations'
+import { translateType, translateAspect, translateArena } from '../../services/translations'
 import type { Deck, DeckCard, Card, TournamentFormat } from '../../types'
 import { ASPECTOS } from '../../services/filtrosCarta'
 import { FiltrosBusqueda } from './FiltrosBusqueda'
@@ -87,9 +89,6 @@ export function DeckBuilderPage() {
   const [searchAspect, setSearchAspect] = useState<string | null>(null)
   const [searchCost, setSearchCost] = useState<number | null>(null)
   const [filtros, setFiltros] = useState<FiltrosAvanzados>(SIN_FILTROS)
-  const [searchResults, setSearchResults] = useState<Card[]>([])
-  const [searching, setSearching] = useState(false)
-  const [searchTotal, setSearchTotal] = useState(0)
   const [saveFlash, setSaveFlash] = useState(false)
   const [exportando, setExportando] = useState(false)
   const [editingName, setEditingName] = useState(false)
@@ -101,14 +100,19 @@ export function DeckBuilderPage() {
   // Card DB download progress (shown while the full card database bootstraps)
   const [dbProgress, setDbProgress] = useState<DbLoadProgress>({ phase: 'idle', message: '' })
 
-  // Bootstrap: make sure the card DB exists and is fresh (auto-downloads
-  // new expansions weekly). Without this, search returned empty forever
-  // on a cold cache.
+  const prepararCatalogo = useCallback(async () => {
+    try {
+      await ensureFreshDatabase()
+    } catch {
+      setDbProgress({ phase: 'error', message: 'No se pudo abrir el catálogo de cartas.' })
+    }
+  }, [])
+
   useEffect(() => {
     const unsub = subscribeDbLoadProgress(setDbProgress)
-    void ensureFreshDatabase()
+    void prepararCatalogo()
     return unsub
-  }, [])
+  }, [prepararCatalogo])
 
   // Card images state
   const [cardImages, setCardImages] = useState<Map<string, string>>(new Map(imgCache))
@@ -189,11 +193,13 @@ export function DeckBuilderPage() {
 
   // Load base card text when base changes (for deck-size modifiers)
   useEffect(() => {
+    let vigente = true
     if (!deck.base) { setBaseText(''); return }
     getCardById(deck.base.cardId).then(card => {
-      setBaseText(card?.text || '')
+      if (vigente) setBaseText(card?.text || '')
     })
-  }, [deck.base?.cardId])
+    return () => { vigente = false }
+  }, [deck.base])
 
   // Validate on changes
   useEffect(() => {
@@ -270,69 +276,43 @@ export function DeckBuilderPage() {
     contarSiNace(toSave)
   }, [supabaseUser, contarSiNace])
 
-  const doSearch = useCallback(async (
-    query: string, aspect: string | null, cost: number | null,
-    f: FiltrosAvanzados, aspectosMazo: string[],
-  ) => {
-    // Antes solo se buscaba con texto escrito. Acá es justamente donde uno
-    // piensa "necesito una unidad Vigilance de coste 3", así que con CUALQUIER
-    // filtro puesto ya alcanza para buscar — si no, elegir «Evento» y no ver
-    // nada se lee como que el filtro no funciona.
-    if (!query.trim() && !aspect && cost === null && contarActivos(f) === 0) {
-      setSearchResults([]); setSearchTotal(0); return
-    }
-    setSearching(true)
-    try {
-      const { cards, total } = await searchCards({
-        query: query.trim() || undefined,
-        aspect: aspect || undefined,
-        cost,
-        type: f.tipo || undefined,
-        arena: f.arena || undefined,
-        keyword: f.palabraClave || undefined,
-        trait: f.rasgo || undefined,
-        limit: 30,
-      })
-
-      /* «De mis aspectos» se aplica ACÁ y no en `searchCards`: el motor filtra
-       * por UN aspecto, y esto pregunta otra cosa —que TODOS los de la carta
-       * estén entre los del mazo—. Meterlo al servicio obligaría a que
-       * conociera el mazo, que no es asunto suyo.
-       *
-       * Ojo con el total: se recorta la página, así que el número que se
-       * enseña deja de ser el del servicio. Se recalcula abajo. */
-      const filtradas = f.soloMisAspectos && aspectosMazo.length > 0
-        ? cards.filter(c => (c.aspects ?? []).every(a => aspectosMazo.includes(a)))
-        : cards
-
-      setSearchResults(filtradas)
-      setSearchTotal(filtradas.length === cards.length ? total : filtradas.length)
-    } catch { setSearchResults([]) }
-    setSearching(false)
-  }, [])
-
-  /* Los aspectos que da el mazo: líder + base. Es lo que decide si una carta
-     entra sin pagar de más (CR 8.1.1). */
+  // El líder y la base aportan los aspectos disponibles para el filtro.
   const [aspectosDelMazo, setAspectosDelMazo] = useState<string[]>([])
   useEffect(() => {
     let vivo = true
     void (async () => {
       const ids = [...deck.leaders.map(l => l.cardId), ...(deck.base ? [deck.base.cardId] : [])]
-      if (ids.length === 0) { if (vivo) setAspectosDelMazo([]); return }
       const mapa = await getCardsByIds(ids)
       if (!vivo) return
       const set = new Set<string>()
       for (const c of mapa.values()) for (const a of c.aspects ?? []) set.add(a)
       setAspectosDelMazo([...set])
+      if (!set.size) setFiltros(f => f.soloMisAspectos ? { ...f, soloMisAspectos: false } : f)
     })()
     return () => { vivo = false }
   }, [deck.leaders, deck.base])
 
-  useEffect(() => {
-    const timer = setTimeout(
-      () => doSearch(searchQuery, searchAspect, searchCost, filtros, aspectosDelMazo), 300)
-    return () => clearTimeout(timer)
-  }, [searchQuery, searchAspect, searchCost, filtros, aspectosDelMazo, doSearch])
+  const aspectosPermitidos = filtros.soloMisAspectos ? aspectosDelMazo : undefined
+  const consulta = useMemo<SearchParams | null>(() => {
+    if (!searchQuery.trim() && !searchAspect && searchCost === null && !contarActivos(filtros)) return null
+    return {
+      query: searchQuery.trim() || undefined,
+      aspect: searchAspect || undefined,
+      allowedAspects: aspectosPermitidos,
+      cost: searchCost,
+      type: filtros.tipo || undefined,
+      arena: filtros.arena || undefined,
+      keyword: filtros.palabraClave || undefined,
+      trait: filtros.rasgo || undefined,
+    }
+  }, [searchQuery, searchAspect, searchCost, filtros, aspectosPermitidos])
+  const { cards: searchResults, total: searchTotal, buscando, fallo, cargar } = useBusquedaMazo(consulta)
+
+  function limpiarFiltros() {
+    setSearchAspect(null)
+    setSearchCost(null)
+    setFiltros(SIN_FILTROS)
+  }
 
   const addCardToDeck = (card: Card) => {
     // Cache image immediately
@@ -496,6 +476,7 @@ export function DeckBuilderPage() {
   const sideCount = countCards(deck.sideboard)
   const targetSize = getEffectiveMinDeckSize(deck.format, baseText)
   const fmtRules = getFormatRules(deck.format)
+  const preparando = dbProgress.phase === 'downloading' || dbProgress.phase === 'parsing' || dbProgress.phase === 'saving'
 
   // ─── Expansion breakdown ─────────────────────────────
   const setBreakdown = new Map<string, number>()
@@ -520,7 +501,7 @@ export function DeckBuilderPage() {
           >
             <Share2 size={14} /> Exportar
           </button>
-          <button onClick={saveDeck} className={`p-2 rounded-lg border transition-colors ${saveFlash ? 'bg-swu-green/20 border-swu-green/40 text-swu-green' : 'bg-swu-surface border-swu-border text-swu-muted'}`}>
+          <button aria-label="Guardar mazo" onClick={saveDeck} className={`p-2 rounded-lg border transition-colors ${saveFlash ? 'bg-swu-green/20 border-swu-green/40 text-swu-green' : 'bg-swu-surface border-swu-border text-swu-muted'}`}>
             {saveFlash ? <Check size={16} /> : <Save size={16} />}
           </button>
         </div>
@@ -918,20 +899,19 @@ export function DeckBuilderPage() {
           ) : null}
           <div className="relative">
             <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-swu-muted" />
-            <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Buscar por nombre..."
-              className="w-full bg-swu-surface border border-swu-border rounded-xl py-3 pl-10 pr-3 text-sm text-swu-text outline-none focus:border-swu-accent" />
-            {searchQuery && <button onClick={() => setSearchQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-swu-muted"><X size={16} /></button>}
+            <input aria-label="Buscar cartas" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Buscar por nombre..."
+              className="w-full bg-swu-surface border border-swu-border rounded-xl py-3 pl-10 pr-11 text-sm text-swu-text outline-none focus:border-swu-accent" />
+            {searchQuery && <button type="button" aria-label="Borrar texto" onClick={() => setSearchQuery('')} className="absolute right-0 top-1/2 -translate-y-1/2 grid h-11 w-11 place-items-center text-swu-muted"><X size={16} /></button>}
           </div>
 
-          {/* Aspecto y coste: los dos ejes por los que uno busca una carta al
-              armar un mazo. Esta pantalla no tenía NINGÚN filtro. */}
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap gap-1">
+          <div className="space-y-2">
+            <div role="group" aria-label="Aspecto" className="grid grid-cols-3 gap-1 sm:grid-cols-6">
               {ASPECTOS.map(a => (
                 <button
                   key={a}
+                  aria-pressed={searchAspect === a}
                   onClick={() => setSearchAspect(searchAspect === a ? null : a)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
+                  className={`rounded-lg px-2.5 min-h-9 text-xs font-semibold border transition-colors ${
                     searchAspect === a
                       ? 'bg-swu-accent/20 border-swu-accent text-swu-accent-texto'
                       : 'bg-swu-surface border-swu-border text-swu-muted'
@@ -941,13 +921,14 @@ export function DeckBuilderPage() {
                 </button>
               ))}
             </div>
-            <div className="flex flex-wrap gap-1 items-center">
-              <span className="text-[10px] text-swu-muted mr-0.5">Coste</span>
+            <div role="group" aria-label="Coste" className="flex gap-1 items-center">
+              <span className="text-xs text-swu-muted mr-0.5">Coste</span>
               {BUILDER_COSTS.map(c => (
                 <button
                   key={c}
+                  aria-pressed={searchCost === c}
                   onClick={() => setSearchCost(searchCost === c ? null : c)}
-                  className={`rounded-lg w-7 py-1 text-[11px] font-semibold border transition-colors ${
+                  className={`rounded-lg flex-1 min-h-9 text-xs font-semibold border transition-colors ${
                     searchCost === c
                       ? 'bg-swu-green/20 border-swu-green text-swu-green'
                       : 'bg-swu-surface border-swu-border text-swu-muted'
@@ -956,25 +937,18 @@ export function DeckBuilderPage() {
                   {c >= COST_MAX_BUCKET ? `${COST_MAX_BUCKET}+` : c}
                 </button>
               ))}
-              {(searchAspect || searchCost !== null) && (
-                <button
-                  onClick={() => { setSearchAspect(null); setSearchCost(null) }}
-                  className="text-[10px] text-swu-red-texto font-medium ml-1"
-                >
-                  Limpiar
-                </button>
-              )}
             </div>
 
             <FiltrosBusqueda
               valor={filtros}
               onCambio={setFiltros}
+              onLimpiar={searchAspect || searchCost !== null ? limpiarFiltros : undefined}
               aspectosDelMazo={aspectosDelMazo}
             />
           </div>
 
           {/* DB bootstrap progress — visible while the card database downloads */}
-          {(dbProgress.phase === 'downloading' || dbProgress.phase === 'parsing' || dbProgress.phase === 'saving') && (
+          {preparando && (
             <div className="bg-swu-accent/5 border border-swu-accent/30 rounded-lg p-3 space-y-1.5">
               <div className="flex items-center gap-2">
                 <Loader2 size={13} className="text-swu-accent-texto animate-spin" />
@@ -985,20 +959,22 @@ export function DeckBuilderPage() {
                   <div className="h-full bg-swu-accent transition-all" style={{ width: `${(dbProgress.saved / dbProgress.totalToSave) * 100}%` }} />
                 </div>
               )}
-              <p className="text-[10px] text-swu-muted">Preparando la base de cartas — la búsqueda se habilita al terminar.</p>
+              <p className="text-xs text-swu-muted">Actualizando el catálogo de cartas…</p>
             </div>
           )}
-          {dbProgress.phase === 'error' && (
-            <div className="bg-swu-red/10 border border-swu-red/30 rounded-lg p-2.5 flex items-center gap-2">
-              <AlertTriangle size={13} className="text-swu-red-texto" />
-              <p className="text-[11px] text-swu-red-texto">{dbProgress.message}</p>
-            </div>
-          )}
-          {searching && <div className="flex items-center justify-center py-8"><Loader2 size={24} className="text-swu-accent-texto animate-spin" /></div>}
-          {!searching && searchResults.length > 0 && (
+          {searchResults.length > 0 && (
             <>
-              <p className="text-[10px] text-swu-muted">{searchTotal} resultados</p>
-              <div className="space-y-1">{searchResults.map((card) => {
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p role="status" className="text-sm font-semibold text-swu-text tabular-nums">
+                  {searchResults.length} de {searchTotal} {searchTotal === 1 ? 'carta' : 'cartas'}
+                </p>
+                {aspectosPermitidos && (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-swu-accent-texto">
+                    <Check size={14} aria-hidden /> De mis aspectos
+                  </span>
+                )}
+              </div>
+              <div className="grid gap-2 md:grid-cols-2">{searchResults.map((card) => {
                 const inDeck = deck.mainDeck.find((c) => c.cardId === card.id)
                 const inSide = deck.sideboard.find((c) => c.cardId === card.id)
                 const isLeaderInDeck = deck.leaders.some((c) => c.cardId === card.id)
@@ -1006,13 +982,14 @@ export function DeckBuilderPage() {
                 return (
                   <button key={card.id} onClick={() => addCardToDeck(card)} disabled={isLeaderInDeck || isBaseInDeck}
                     className="w-full bg-swu-surface rounded-lg p-2.5 border border-swu-border flex items-center gap-2 text-left active:scale-[0.99] transition-transform disabled:opacity-40">
-                    <CardImage src={listFaceUrl(card)} fit={listFaceFit(card)} alt={card.name} className="w-10 h-14" />
+                    <CardImage src={listFaceUrl(card)} fit={listFaceFit(card)} alt="" className="w-10 h-14" />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold text-swu-text truncate">{card.name}</p>
-                      <div className="flex gap-1 mt-0.5">
-                        <span className="text-[9px] text-swu-muted">{translateType(card.type)}</span>
-                        {card.cost !== null && <span className="text-[9px] text-swu-amber font-bold">⬡{card.cost}</span>}
-                        {card.arena && <span className="text-[9px] text-swu-muted">· {card.arena}</span>}
+                      {card.subtitle && <p className="text-xs text-swu-muted truncate">{card.subtitle}</p>}
+                      <div className="flex gap-1.5 mt-0.5 text-xs text-swu-muted">
+                        <span>{translateType(card.type)}</span>
+                        {card.cost !== null && <span className="text-swu-amber font-bold">⬡{card.cost}</span>}
+                        {card.arena && <span>· {translateArena(card.arena)}</span>}
                       </div>
                     </div>
                     <div className="flex-shrink-0 text-right">
@@ -1026,11 +1003,39 @@ export function DeckBuilderPage() {
               })}</div>
             </>
           )}
-          {!searching && searchQuery && searchResults.length === 0 && (
-            <div className="text-center py-8"><BookOpen size={28} className="mx-auto text-swu-muted/40 mb-2" /><p className="text-xs text-swu-muted">No se encontraron cartas</p></div>
-          )}
-          {!searchQuery && (
-            <div className="text-center py-8"><Search size={28} className="mx-auto text-swu-muted/40 mb-2" /><p className="text-xs text-swu-muted">Escriba el nombre de una carta</p><p className="text-[10px] text-swu-muted mt-1">Líderes y Bases se asignan automáticamente</p></div>
+          {buscando ? (
+            <div role="status" className="flex items-center justify-center gap-2 py-4 text-sm text-swu-muted">
+              <Loader2 size={18} className="text-swu-accent-texto animate-spin" aria-hidden />
+              {searchResults.length ? 'Cargando más cartas…' : 'Buscando cartas…'}
+            </div>
+          ) : fallo || (!consulta && dbProgress.phase === 'error') ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-swu-red/30 bg-swu-red/10 p-3">
+              <p className="text-sm text-swu-red-texto">
+                {searchResults.length ? 'No se pudieron cargar más cartas.' : 'No se pudo consultar el catálogo de cartas.'}
+              </p>
+              <Button type="button" size="sm" onClick={consulta ? cargar : prepararCatalogo}>
+                <RotateCw size={14} aria-hidden /> Reintentar
+              </Button>
+            </div>
+          ) : searchResults.length > 0 ? (
+            searchResults.length < searchTotal && (
+              <Button type="button" block onClick={cargar}>
+                Cargar más
+                <span className="font-normal text-swu-muted">· {searchResults.length} de {searchTotal}</span>
+              </Button>
+            )
+          ) : consulta ? (
+            <div role="status" className="text-center space-y-2 py-5">
+              <BookOpen size={28} className="mx-auto text-swu-muted" aria-hidden />
+              <p className="text-sm text-swu-text">No se encontraron cartas con esta búsqueda.</p>
+              <Button type="button" size="sm" onClick={() => { setSearchQuery(''); limpiarFiltros() }}>Limpiar búsqueda y filtros</Button>
+            </div>
+          ) : !preparando && (
+            <div className="text-center py-6">
+              <Search size={26} className="mx-auto text-swu-muted mb-2" aria-hidden />
+              <p className="text-sm text-swu-text">Escribí un nombre o elegí un filtro.</p>
+              <p className="text-xs text-swu-muted mt-1">Al elegir un líder o una base se asigna al mazo.</p>
+            </div>
           )}
         </div>
       )}

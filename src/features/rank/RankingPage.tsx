@@ -30,7 +30,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react'
-import { Trophy, RefreshCw, Swords, Info, TrendingUp } from 'lucide-react'
+import { Trophy, RefreshCw, Swords, Info, TrendingUp, ChevronDown, CalendarDays, MapPin, ArrowDown } from 'lucide-react'
 import {
   getRankingUnificado, recordDe, miPosicion, porFuente,
   REGLA_PUNTOS, REGLA_DE, NOMBRE_FUENTE, type FilaRanking, type Fuente,
@@ -38,6 +38,7 @@ import {
 import { getGlobalLeaderboard, type GlobalLeaderboardEntry } from '../../services/sync'
 import { useAuth } from '../../hooks/useAuth'
 import { listarSedes, type Sede } from '../../services/venuesService'
+import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { Avatar } from '../../components/ui/Avatar'
 import { colorDePersona } from '../../services/avatars'
 import { IconXp } from '../../components/icons/SWUIcons'
@@ -122,6 +123,8 @@ const CARA_ORO: React.CSSProperties = {
 const CANTO_NEUTRO = 'color-mix(in srgb, var(--color-swu-muted) 55%, var(--color-swu-bg))'
 const CANTO_PODIO = ['var(--color-swu-amber)', 'var(--color-swu-muted)', 'var(--color-swu-accent)']
 
+const estiloFiltro = 'h-11 w-full appearance-none truncate rounded-xl border border-swu-border bg-swu-surface pl-3 min-[380px]:pl-9 pr-7 text-xs font-semibold text-swu-text focus-visible:outline-2 focus-visible:outline-swu-accent'
+
 const VENTANAS = [
   { dias: null as number | null, etiqueta: 'Siempre' },
   { dias: 90, etiqueta: '90 días' },
@@ -200,9 +203,6 @@ export function RankingPage() {
   const vista = useMemo(() => porFuente(actual?.filas ?? [], fuenteViva), [actual, fuenteViva])
 
   const mio = miId ? miPosicion(vista, miId) : null
-  const podio = vista.slice(0, 3)
-  const resto = vista.slice(3)
-
   const estadoConsulta = cargando ? (
     <p role="status" className="py-5 text-center text-sm text-swu-muted">
       {pestana === 'ranking' ? 'Cargando ranking…' : 'Cargando progreso…'}
@@ -217,185 +217,122 @@ export function RankingPage() {
   ) : null
 
   return (
-    <div className="p-4 lg:p-6 pb-24 max-w-3xl mx-auto space-y-4">
-      {/* La cabecera del archivo. Trae de la credencial: el código de barras
-          del borde —acá como UN degradado repetido, no 13 <rect>—, el rótulo
-          en versalitas espaciadas y el canto metálico. Es la única instancia
-          de cada cosa en la pantalla, así que no cuesta nada. */}
-      <div className="clip-placa p-px" style={{ backgroundColor: CANTO_NEUTRO }}>
-        <div className="clip-placa flex items-start justify-between gap-3 px-4 py-3" style={CARA}>
-          <div className="flex items-stretch gap-3">
-            <span
-              aria-hidden
-              className="w-2 shrink-0"
-              style={{
-                backgroundImage:
-                  'repeating-linear-gradient(0deg, var(--color-swu-muted) 0 2px,' +
-                  ' transparent 2px 5px, var(--color-swu-muted) 5px 8px, transparent 8px 12px)',
-                opacity: 0.45,
-              }}
-            />
-            <div>
-              <h1 className="grabado text-lg font-black tracking-[0.18em] text-swu-text">RANKING</h1>
-              <p className="text-[11px] text-swu-muted">Quién gana partidas en la comunidad.</p>
-            </div>
+    <div className={`mx-auto space-y-3 p-4 pb-24 lg:p-6 ${pestana === 'ranking' ? 'max-w-6xl' : 'max-w-3xl'}`}>
+      <h1 className="sr-only">Ranking</h1>
+      <div className="grid grid-cols-[1fr_auto] gap-2 lg:grid-cols-[auto_1fr_auto] lg:gap-4">
+        <div className="col-start-1 row-start-1 grid min-w-0 grid-cols-2 gap-2 lg:w-64 xl:w-80">
+          <Pestana activa={pestana === 'ranking'} onClick={() => setPestana('ranking')}
+                   icono={<Swords size={15} />} texto="Ranking" />
+          <Pestana activa={pestana === 'progreso'} onClick={() => setPestana('progreso')}
+                   icono={<TrendingUp size={15} />} texto="Progreso" />
+        </div>
+
+        {pestana === 'ranking' && (
+          <div className="col-span-2 row-start-2 flex min-w-0 gap-2 lg:col-span-1 lg:col-start-2 lg:row-start-1 lg:justify-end">
+            {sedes.length > 0 && (
+              <label className="relative min-w-0 flex-[1.5] lg:max-w-64">
+                <MapPin size={16} aria-hidden className="pointer-events-none absolute left-3 top-3.5 text-swu-muted max-[379px]:hidden" />
+                <select
+                  aria-label="Sede"
+                  value={sede ?? ''}
+                  onChange={e => setSede(e.target.value || null)}
+                  className={estiloFiltro}
+                >
+                  <option value="">Todas las sedes</option>
+                  {sedes.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                </select>
+                <ChevronDown aria-hidden size={15} className="pointer-events-none absolute top-3.5 right-2 text-swu-muted" />
+              </label>
+            )}
+            <label className="relative min-w-0 flex-1 lg:max-w-40">
+              <CalendarDays size={16} aria-hidden className="pointer-events-none absolute top-3.5 left-3 text-swu-muted max-[379px]:hidden" />
+              <select
+                aria-label="Periodo"
+                value={dias ?? ''}
+                onChange={e => setDias(e.target.value ? Number(e.target.value) : null)}
+                className={estiloFiltro}
+              >
+                {VENTANAS.map(v => <option key={v.etiqueta} value={v.dias ?? ''}>{v.etiqueta}</option>)}
+              </select>
+              <ChevronDown aria-hidden size={15} className="pointer-events-none absolute top-3.5 right-2 text-swu-muted" />
+            </label>
           </div>
+        )}
+
         <button
           onClick={actualizar}
           disabled={cargando}
           aria-label="Actualizar"
-          className="clip-chapa flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center text-swu-muted active:scale-95"
-          style={{ backgroundColor: 'var(--color-swu-bg)', backgroundImage: LUSTRE }}
+          className="col-start-2 row-start-1 grid size-11 place-items-center rounded-xl border border-swu-border bg-swu-surface text-swu-muted hover:text-swu-text active:scale-95 lg:col-start-3"
         >
-          <RefreshCw size={15} className={cargando ? 'animate-spin' : ''} />
+          <RefreshCw size={17} className={cargando ? 'motion-safe:animate-spin' : ''} />
         </button>
-        </div>
-      </div>
-
-      {/* Dos pestañas, y la segunda dice que NO es un ranking. Ese rótulo es
-          el arreglo: el problema nunca fue tener dos números, fue que los dos
-          se llamaban igual. */}
-      <div className="grid grid-cols-2 gap-2 [&>span]:w-full">
-        <Pestana activa={pestana === 'ranking'} onClick={() => setPestana('ranking')}
-                 icono={<Swords size={14} />} texto="Ranking" />
-        <Pestana activa={pestana === 'progreso'} onClick={() => setPestana('progreso')}
-                 icono={<TrendingUp size={14} />} texto="Progreso" />
       </div>
 
       {pestana === 'ranking' ? (
-        <>
-          {/* ── Sede ──
-              Va ARRIBA de la ventana de tiempo porque cambia QUÉ se mide, no
-              cuánto: la de tiempo recorta el mismo ranking, esta lo cambia por
-              otro. Solo aparece si hay más de una tienda; con una sola, un
-              selector de un botón es ruido. */}
-          {sedes.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto">
-              {[{ id: null as string | null, name: 'Todas' }, ...sedes].map((v) => (
-                <button
-                  key={v.id ?? 'todas'}
-                  aria-pressed={sede === v.id}
-                  onClick={() => setSede(v.id)}
-                  className={`clip-chapa min-h-[44px] shrink-0 px-3 text-[12px] font-bold transition-colors ${
-                    sede === v.id ? 'text-swu-accent-texto' : 'text-swu-muted'
-                  }`}
-                  style={sede === v.id
-                    ? { backgroundColor: 'color-mix(in srgb, var(--color-swu-accent) 18%, var(--color-swu-bg))', backgroundImage: LUSTRE }
-                    : { backgroundColor: 'var(--color-swu-bg)', backgroundImage: VETA }}
-                >
-                  {v.name}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {sede === null && (
-            <div className="flex gap-2">
-              {(['todo', 'torneo', 'amistosa'] as Fuente[])
-                .map((f) => (
-                  <button
-                    key={f}
-                    aria-pressed={fuenteViva === f}
-                    onClick={() => setFuente(f)}
-                    className={`clip-chapa min-h-[44px] flex-1 px-2 text-[12px] font-bold transition-colors ${
-                      fuenteViva === f ? 'text-swu-accent-texto' : 'text-swu-muted'
-                    }`}
-                    style={fuenteViva === f
-                      ? { backgroundColor: 'color-mix(in srgb, var(--color-swu-accent) 18%, var(--color-swu-bg))', backgroundImage: LUSTRE }
-                      : { backgroundColor: 'var(--color-swu-bg)', backgroundImage: VETA }}
-                  >
-                    {NOMBRE_FUENTE[f]}
-                  </button>
-                ))}
-            </div>
-          )}
-
-          <div className="flex gap-2">
-            {VENTANAS.map((v) => (
-              <button
-                key={v.etiqueta}
-                aria-pressed={dias === v.dias}
-                onClick={() => setDias(v.dias)}
-                className={`clip-chapa min-h-[44px] flex-1 px-2 text-[12px] font-bold transition-colors ${
-                  dias === v.dias ? 'text-swu-accent-texto' : 'text-swu-muted'
-                }`}
-                style={dias === v.dias
-                  ? { backgroundColor: 'color-mix(in srgb, var(--color-swu-accent) 18%, var(--color-swu-bg))', backgroundImage: LUSTRE }
-                  : { backgroundColor: 'var(--color-swu-bg)', backgroundImage: VETA }}
-              >
-                {v.etiqueta}
-              </button>
-            ))}
-          </div>
-
-          <p className="clip-chapa flex items-start gap-1.5 px-3 py-2 text-[11px] text-swu-muted"
-             style={{ backgroundColor: 'var(--color-swu-bg)', backgroundImage: VETA }}>
-            <Info size={13} className="mt-0.5 shrink-0 text-swu-accent-texto" />
-            <span>
-              {sede !== null && 'Solo torneos de esta sede. '}
-              {REGLA_DE[fuenteViva]}
-              {fuenteViva === 'todo' && '. Las amistosas cuentan solo si el rival las confirmó'}.
-            </span>
-          </p>
-
-          {estadoConsulta}
-
-          {!cargando && vista.length === 0 && !error && (
-            <div className="clip-placa p-px" style={{ backgroundColor: CANTO_NEUTRO }}>
-             <div className="clip-placa p-6 text-center" style={CARA_MATE}>
-              <Trophy size={26} className="mx-auto mb-2 text-swu-muted" />
-              <p className="text-sm font-bold text-swu-text">
-                {fuenteViva === 'amistosa' ? 'Todavía no hay amistosas confirmadas en esta ventana'
-                  : fuenteViva === 'torneo' ? 'Todavía no hay torneos en esta ventana'
-                  : 'Todavía no hay partidas en esta ventana'}
-              </p>
-              <p className="mt-1 text-[11px] text-swu-muted">
-                {fuenteViva === 'amistosa'
-                  ? 'Una amistosa entra cuando el rival acepta el marcador que le pusieron.'
-                  : fuenteViva === 'torneo'
-                  ? 'Se llena con la clasificación de cada torneo que se cierra.'
-                  : 'El ranking se llena con los torneos que se juegan y con las amistosas que ambos jugadores confirman.'}
-              </p>
-             </div>
-            </div>
-          )}
-
-          {podio.length > 0 && (
-            <div className="rounded-2xl border border-swu-accent/20 bg-gradient-to-br from-swu-accent/10 to-transparent p-4">
-              <p className="mb-3 text-center text-[11px] font-black uppercase tracking-[0.2em] text-swu-accent-texto">
-                Consejo Jedi
-              </p>
-              {/* Orden visual 2-1-3: el campeón al centro y más grande. */}
-              <div className="flex items-end justify-center gap-3">
-                {[1, 0, 2].map((i) => podio[i] && (
-                  <Podio key={podio[i].clave} fila={podio[i]} puesto={i}
-                         grande={i === 0} soyYo={podio[i].userId === miId} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            {resto.map((f, i) => (
-              <Fila key={f.clave} fila={f} puesto={i + 4} soyYo={f.userId === miId} />
-            ))}
-          </div>
-
-          {/* Tu posición, solo si no se ve ya en la lista de arriba. */}
-          {mio && mio.puesto > 3 && (
-            <div className="pt-1">
-              <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-swu-muted">Tu posición</p>
-              <Fila fila={mio.fila} puesto={mio.puesto} soyYo />
-            </div>
-          )}
-          {miId && !mio && !cargando && vista.length > 0 && (
-            <p className="rounded-xl border border-swu-border bg-swu-surface/60 px-3 py-2.5 text-[11px] text-swu-muted">
-              {fuenteViva === 'torneo'
-                ? 'Todavía no tenés resultados de torneos con estos filtros.'
-                : 'Todavía no aparecés con estos filtros. Para sumar en amistosas, pedile a tu rival que confirme el marcador.'}
+        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,30%)] lg:grid-rows-[min-content_1fr] lg:gap-x-5">
+          {sede === null ? (
+            <SegmentedControl<Fuente>
+              label="Tipo de partida"
+              value={fuente}
+              onChange={setFuente}
+              options={[
+                { value: 'todo', label: NOMBRE_FUENTE.todo },
+                { value: 'torneo', label: NOMBRE_FUENTE.torneo },
+                { value: 'amistosa', label: NOMBRE_FUENTE.amistosa },
+              ]}
+            />
+          ) : (
+            <p className="flex min-h-11 items-center gap-2 rounded-xl border border-swu-border bg-swu-surface px-3 text-xs text-swu-text">
+              <Trophy className="shrink-0 text-swu-amber" size={16} aria-hidden />
+              Solo torneos de esta sede
             </p>
           )}
-        </>
+
+          <aside className="min-w-0 space-y-2 lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:space-y-4">
+            {mio && <MiPosicion puesto={mio.puesto} fila={mio.fila} total={vista.length} />}
+            {miId && !mio && vista.length > 0 && (
+              <p className="rounded-xl border border-swu-border bg-swu-surface p-3 text-xs text-swu-muted">
+                {fuenteViva === 'torneo'
+                  ? 'Todavía no tenés resultados de torneos con estos filtros.'
+                  : 'Todavía no aparecés con estos filtros. Para sumar en amistosas, pedile a tu rival que confirme el marcador.'}
+              </p>
+            )}
+            <div className="flex items-start gap-2 px-1 text-xs leading-relaxed text-swu-muted lg:rounded-xl lg:border lg:border-swu-border lg:bg-swu-surface lg:p-4">
+              <Info size={15} aria-hidden className="mt-0.5 shrink-0 text-swu-accent-texto" />
+              <p>
+                <strong className="mb-1 hidden text-swu-text lg:block">Cómo se suman los puntos</strong>
+                {fuenteViva === 'todo'
+                  ? 'Torneos · 3 por victoria y 1 por empate. Amistosas · 1 por victoria confirmada.'
+                  : REGLA_DE[fuenteViva] + '.'}
+              </p>
+            </div>
+          </aside>
+
+          <div className="min-w-0 lg:col-start-1">
+            {estadoConsulta}
+            {!cargando && vista.length === 0 && !error && (
+              <div className="clip-placa p-px" style={{ backgroundColor: CANTO_NEUTRO }}>
+               <div className="clip-placa p-6 text-center" style={CARA_MATE}>
+                <Trophy size={26} className="mx-auto mb-2 text-swu-muted" />
+                <p className="text-sm font-bold text-swu-text">
+                  {fuenteViva === 'amistosa' ? 'Todavía no hay amistosas confirmadas en esta ventana'
+                    : fuenteViva === 'torneo' ? 'Todavía no hay torneos en esta ventana'
+                    : 'Todavía no hay partidas en esta ventana'}
+                </p>
+                <p className="mt-1 text-[11px] text-swu-muted">
+                  {fuenteViva === 'amistosa'
+                    ? 'Una amistosa entra cuando el rival acepta el marcador que le pusieron.'
+                    : fuenteViva === 'torneo'
+                    ? 'Se llena con la clasificación de cada torneo que se cierra.'
+                    : 'El ranking se llena con los torneos que se juegan y con las amistosas que ambos jugadores confirman.'}
+                </p>
+               </div>
+              </div>
+            )}
+            {vista.length > 0 && <Clasificacion filas={vista} miId={miId} />}
+          </div>
+        </div>
       ) : (
         <>
           {/* El rótulo más importante de la pantalla. */}
@@ -446,6 +383,92 @@ export function RankingPage() {
   )
 }
 
+function MiPosicion({ fila, puesto, total }: { fila: FilaRanking; puesto: number; total: number }) {
+  function irAMiFila() {
+    const destino = document.getElementById('mi-fila-ranking')
+    if (!destino) return
+    destino.focus({ preventScroll: true })
+    destino.scrollIntoView({
+      block: 'center',
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }
+
+  return (
+    <div className="rounded-2xl border border-swu-accent/40 bg-gradient-to-br from-swu-accent/15 to-swu-surface p-3 lg:p-5">
+      <div className="flex items-center justify-between gap-2 lg:block">
+        <div className="min-w-0">
+          <h2 className="text-[11px] font-black uppercase tracking-[0.16em] text-swu-accent-texto">Tu posición</h2>
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-2 leading-none lg:mt-3">
+            <strong className="text-2xl font-black tabular-nums text-swu-text lg:text-5xl">{puesto}.º</strong>
+            <span className="hidden text-sm text-swu-muted lg:inline">de {total}</span>
+            <span className="text-sm font-bold text-swu-text lg:hidden">{fila.puntos} pts</span>
+          </div>
+          <div className="mt-3 hidden items-center justify-between gap-2 lg:flex">
+            <span className="truncate text-sm font-bold text-swu-text">{nombreLimpio(fila.nombre)}</span>
+            <strong className="shrink-0 text-lg text-swu-accent-texto">{fila.puntos} pts</strong>
+          </div>
+          <dl className="my-4 hidden grid-cols-3 gap-1 border-y border-swu-border py-3 text-center lg:grid">
+            {[
+              ['Victorias', fila.victorias],
+              ['Derrotas', fila.derrotas],
+              ['Empates', fila.empates],
+            ].map(([nombre, valor]) => (
+              <div key={nombre} className="flex flex-col-reverse gap-1">
+                <dt className="text-[11px] text-swu-muted">{nombre}</dt>
+                <dd className="font-mono text-lg font-bold text-swu-text">{valor}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <button
+          onClick={irAMiFila}
+          aria-controls="mi-fila-ranking"
+          className="flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-swu-accent/40 bg-swu-bg/70 px-3 text-xs font-bold text-swu-accent-texto hover:bg-swu-bg lg:w-full lg:text-sm"
+        >
+          Ir a mi fila <ArrowDown size={15} aria-hidden />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** El podio y la lista comparten una única fila de destino por jugador. */
+function Clasificacion({ filas, miId }: { filas: FilaRanking[]; miId: string }) {
+  const podio = filas.slice(0, 3)
+  const resto = filas.slice(3)
+  return (
+    <section aria-label="Clasificación">
+      <div className="rounded-2xl border border-swu-border bg-swu-surface px-3 py-3 lg:px-5">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.14em] text-swu-amber">
+            <Trophy aria-hidden size={15} /> Consejo Jedi
+          </h2>
+          <span className="shrink-0 text-xs text-swu-muted">{filas.length} {filas.length === 1 ? 'jugador' : 'jugadores'}</span>
+        </div>
+        <div className="mx-auto flex max-w-lg items-end justify-center gap-2 lg:gap-4">
+          {[1, 0, 2].map(i => podio[i] && (
+            <Podio key={podio[i].clave} fila={podio[i]} puesto={i} grande={i === 0} soyYo={podio[i].userId === miId} />
+          ))}
+        </div>
+      </div>
+      {resto.length > 0 && (
+        <div className="mt-3 space-y-1.5">
+          <div className="hidden items-center gap-3 px-4 text-xs font-bold text-swu-muted lg:flex">
+            <span className="w-7 text-center">#</span>
+            <span className="flex-1">Jugador</span>
+            <span className="w-24 text-center" title="Victorias · Derrotas · Empates">V · D · E</span>
+            <span className="w-12 text-center">Pts</span>
+          </div>
+          {resto.map((f, i) => (
+            <Fila key={f.clave} fila={f} puesto={i + 4} soyYo={f.userId === miId} />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
 /**
  * Pestaña como chapa: la activa va ALZADA (labio de luz arriba) y la otra
  * HUNDIDA (sombra arriba). Es el mismo bisel de la credencial, pero con un par
@@ -463,7 +486,7 @@ function Pestana({ activa, onClick, icono, texto }: {
       <button
         onClick={onClick}
         aria-pressed={activa}
-        className={`clip-chapa flex min-h-[44px] w-full items-center justify-center gap-1.5 px-3 text-xs font-bold transition-colors focus-visible:outline-none ${
+        className={`clip-chapa flex min-h-[44px] w-full items-center justify-center gap-1.5 px-1.5 text-xs font-bold transition-colors focus-visible:outline-none ${
           activa ? 'text-swu-accent-texto' : 'text-swu-muted'
         }`}
         style={{
@@ -493,7 +516,7 @@ function Pestana({ activa, onClick, icono, texto }: {
 function SelloSinCuenta() {
   return (
     <span
-      className="clip-chapa shrink-0 px-1.5 py-0.5 text-[11px] font-bold tracking-wide text-swu-muted"
+      className="clip-chapa shrink-0 px-1.5 py-0.5 text-center text-[11px] font-bold tracking-wide text-swu-muted"
       style={{ backgroundColor: 'var(--color-swu-bg)' }}
     >
       sin cuenta
@@ -531,7 +554,13 @@ function Placa({ canto, cara, forma, children, marcada }: {
   marcada?: boolean
 }) {
   return (
-    <div className={`${forma} p-px`} style={{ backgroundColor: canto }} aria-current={marcada ? 'true' : undefined}>
+    <div
+      className={`${forma} min-w-0 p-px focus:bg-swu-amber! focus:p-0.5 ${forma === 'clip-placa-podio' ? 'max-w-40 flex-1' : ''}`}
+      style={{ backgroundColor: canto }}
+      aria-current={marcada || undefined}
+      id={marcada ? 'mi-fila-ranking' : undefined}
+      tabIndex={marcada ? -1 : undefined}
+    >
       <div className={`${forma} h-full w-full`} style={cara}>{children}</div>
     </div>
   )
@@ -592,8 +621,8 @@ function Podio({ fila, puesto, grande, soyYo }: {
            forma="clip-placa-podio" marcada={soyYo}>
       <div className={`flex flex-col items-center gap-1 px-2 pb-2 ${grande ? 'pt-4' : 'pt-3'}`}>
         <span className="grabado font-mono text-[11px] font-extrabold text-swu-muted">{puesto + 1}</span>
-        <Retrato fila={fila} size={grande ? 60 : 46} />
-        <p className="max-w-[92px] truncate text-center text-[12px] font-bold text-swu-text">
+        <Retrato fila={fila} size={grande ? 50 : 38} />
+        <p className="w-full truncate text-center text-[12px] font-bold text-swu-text lg:text-sm" title={nombreLimpio(fila.nombre)}>
           {nombreLimpio(fila.nombre)}
         </p>
         <div className="w-full px-1"><Puntos valor={fila.puntos} grande /></div>
@@ -626,12 +655,16 @@ function Fila({ fila, puesto, soyYo }: { fila: FilaRanking; puesto: number; soyY
             {soyYo && <SelloVos />}
           </div>
           <p className="font-mono text-[11px] text-swu-muted">
-            {recordDe(fila)}
-            {fila.torneos > 0 && ` · ${fila.torneos} torneo${fila.torneos > 1 ? 's' : ''}`}
-            {fila.amistosas > 0 && ` · ${fila.amistosas} amistosa${fila.amistosas > 1 ? 's' : ''}`}
+            <span className="lg:hidden">{recordDe(fila)} · </span>
+            {fila.torneos > 0 && `${fila.torneos} torneo${fila.torneos > 1 ? 's' : ''}`}
+            {fila.torneos > 0 && fila.amistosas > 0 && ' · '}
+            {fila.amistosas > 0 && `${fila.amistosas} amistosa${fila.amistosas > 1 ? 's' : ''}`}
           </p>
         </div>
-        <Puntos valor={fila.puntos} />
+        <span className="hidden w-24 text-center font-mono text-sm text-swu-text lg:block">
+          {fila.victorias} · {fila.derrotas} · {fila.empates}
+        </span>
+        <div className="lg:w-12 lg:text-center"><Puntos valor={fila.puntos} /></div>
       </div>
     </Placa>
   )
@@ -681,8 +714,6 @@ const BANCO: FilaRanking[] = ([
 ]).map(conDesglose)
 
 export function BancoRanking() {
-  const podio = BANCO.slice(0, 3)
-  const resto = BANCO.slice(3)
   const miClave = 'u5'
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4 pb-24">
@@ -730,23 +761,7 @@ export function BancoRanking() {
         <span>{REGLA_PUNTOS}. Las amistosas cuentan solo si el rival las confirmó.</span>
       </p>
 
-      <div className="rounded-2xl border border-swu-accent/20 bg-gradient-to-br from-swu-accent/10 to-transparent p-4">
-        <p className="mb-3 text-center text-[11px] font-black uppercase tracking-[0.2em] text-swu-accent-texto">
-          Consejo Jedi
-        </p>
-        <div className="flex items-end justify-center gap-3">
-          {[1, 0, 2].map((i) => podio[i] && (
-            <Podio key={podio[i].clave} fila={podio[i]} puesto={i}
-                   grande={i === 0} soyYo={podio[i].clave === miClave} />
-          ))}
-        </div>
-      </div>
-
-      <div className="space-y-1.5">
-        {resto.map((f, i) => (
-          <Fila key={f.clave} fila={f} puesto={i + 4} soyYo={f.clave === miClave} />
-        ))}
-      </div>
+      <Clasificacion filas={BANCO} miId={miClave} />
 
       {/* Progreso: MATE a propósito, para comprobar que NO se confunde. */}
       <div className="clip-placa p-px" style={{ backgroundColor: CANTO_NEUTRO }}>

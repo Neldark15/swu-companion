@@ -301,6 +301,10 @@ export interface SearchParams {
   set?: string
   type?: string
   aspect?: string
+  /** Todos los aspectos de la carta deben estar en esta lista. Las neutrales pasan. */
+  allowedAspects?: readonly string[]
+  /** Un catálogo incompleto no permite afirmar el total de coincidencias. */
+  requireComplete?: boolean
   rarity?: string
   cost?: number | null
   arena?: string
@@ -684,6 +688,10 @@ export async function searchCards(params: SearchParams): Promise<{ cards: Card[]
   // en curso en vez de arrancar otra, así que la espera sigue cubierta.
   if (!(await isDatabaseComplete())) {
     await loadFullDatabase({ force: true })
+    // loadFullDatabase devuelve el recuento local incluso si la descarga falló.
+    if (params.requireComplete && !(await isDatabaseComplete())) {
+      throw new Error('Catálogo de cartas incompleto')
+    }
   }
 
   return searchLocalCards(params)
@@ -732,6 +740,10 @@ async function searchLocalCards(params: SearchParams): Promise<{ cards: Card[]; 
   if (params.aspect) {
     results = results.filter((c) => c.aspects.includes(params.aspect!))
   }
+  const allowed = params.allowedAspects
+  if (allowed) {
+    results = results.filter(c => (c.aspects ?? []).every(a => allowed.includes(a)))
+  }
   if (params.arena) {
     results = results.filter((c) => c.arena === params.arena)
   }
@@ -756,7 +768,7 @@ async function searchLocalCards(params: SearchParams): Promise<{ cards: Card[]; 
     results = results.filter((c) => c.rarity === params.rarity)
   }
   // Favoritos: se resuelve por uuid y también por el id heredado.
-  if (params.favoriteIds && params.favoriteIds.size > 0) {
+  if (params.favoriteIds) {
     const favs = params.favoriteIds
     results = results.filter(c => favs.has(c.id) || (c.legacyId ? favs.has(c.legacyId) : false))
   }

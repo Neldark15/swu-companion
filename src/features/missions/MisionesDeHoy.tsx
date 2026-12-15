@@ -57,7 +57,7 @@ export function MisionesDeHoy({ userId }: Props) {
   return (
     <button
       onClick={() => navigate('/misiones')}
-      className="mx-4 mb-3 flex w-[calc(100%-2rem)] items-center gap-3 rounded-xl border
+      className="mx-4 mb-3 grid grid-cols-[minmax(0,1fr)_auto] sm:flex w-[calc(100%-2rem)] items-center gap-x-3 gap-y-2 rounded-xl border
                  border-swu-amber/30 bg-swu-amber/5 px-3 py-2.5 text-left
                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-swu-accent"
     >
@@ -65,12 +65,12 @@ export function MisionesDeHoy({ userId }: Props) {
         <span className="block text-[12px] font-black text-swu-text">Misiones de hoy</span>
         {/* Se nombra la primera que falta, no las cuatro: un renglón con cuatro
             títulos no se lee, y lo único accionable es la que sigue. */}
-        <span className="block truncate text-[11px] text-swu-muted">
+        <span className="block text-xs text-swu-muted">
           {diarias.find(m => !m.completed)?.template.description ?? ''}
         </span>
       </span>
 
-      <span className="flex flex-shrink-0 items-center gap-1" aria-hidden>
+      <span className="col-span-2 row-start-2 flex flex-wrap items-center gap-1 sm:shrink-0" aria-hidden>
         {/* El ícono es el del OBJETIVO, el mismo que en /misiones: la franja
             y la lista tienen que hablar el mismo idioma o son dos cosas. El
             `grayscale` se fue con los emoji — un SVG que hereda el color se

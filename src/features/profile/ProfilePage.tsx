@@ -19,7 +19,6 @@ import { ProfileFrame } from './components/ProfileFrame'
 import { BannerPortadaUsuario } from './BannerPortada'
 import { AchievementGrid } from './components/AchievementGrid'
 import { CONTINENTS, getCountryByCode } from '../../data/regions'
-import { MoreNav } from '../../components/layout/MoreNav'
 import { WhatsappSetting } from './WhatsappSetting'
 import { swAvatars } from '../../data/avatars'
 import { isPhotoAvatar, urlAvatarSW } from '../../services/avatars'
@@ -186,6 +185,9 @@ function ContenidoPerfil() {
   // Customization state
   const [customAvatar, setCustomAvatar] = useState(currentProfile?.avatar || 'darth-vader')
   const [falloGuardar, setFalloGuardar] = useState<string | null>(null)
+  const [guardandoCuenta, setGuardandoCuenta] = useState(false)
+  const [cuentaGuardada, setCuentaGuardada] = useState(false)
+  const perfilEnEdicion = useRef<string | null>(null)
   const [customName, setCustomName] = useState(currentProfile?.name || '')
   const [customCountry, setCustomCountry] = useState(currentProfile?.country || '')
   const [customContinent, setCustomContinent] = useState(currentProfile?.continent || '')
@@ -215,7 +217,7 @@ function ContenidoPerfil() {
      de consultas sobre datos móviles. `loadProfiles()` sí hace falta, y es
      local. (El de AdminLayout NO es redundante: /admin cuelga fuera de
      AppLayout.) */
-  useEffect(() => { loadProfiles() }, [])
+  useEffect(() => { loadProfiles() }, [loadProfiles])
   useEffect(() => { isPasskeyReady().then(setPasskeySupported) }, [])
 
   // Detect password recovery mode from Supabase link
@@ -242,7 +244,12 @@ function ContenidoPerfil() {
       // render dentro del efecto.
       queueMicrotask(() => {
         if (pidioEditar.current) { pidioEditar.current = false; setView('customize') }
-        else setView('profile')
+        else if (perfilEnEdicion.current !== currentProfile.id) {
+          setView('profile')
+          setCuentaGuardada(false)
+          setFalloGuardar(null)
+        }
+        perfilEnEdicion.current = currentProfile.id
         setCustomAvatar(currentProfile.avatar)
         setCustomName(currentProfile.name)
         /* Y el país y el continente, que faltaban.
@@ -266,7 +273,7 @@ function ContenidoPerfil() {
       Promise.all([
         db.matches.count(),
         db.decks.count(),
-        db.favoriteCards.count(),
+        db.favoriteCards.filter(f => !f.profileId || f.profileId === currentProfile.id).count(),
       ]).then(([matches, decks, favorites]) => {
         setStats({ matches, decks, favorites })
       })
@@ -356,6 +363,7 @@ function ContenidoPerfil() {
       // sincronizar con el almacén de sesión, y va en un microtask para no
       // encadenar un render dentro del efecto.
       queueMicrotask(() => {
+        perfilEnEdicion.current = null
         setView(modoInicial.current)
         setPlayerStats(null)
       })
@@ -449,18 +457,24 @@ function ContenidoPerfil() {
   }
 
   const saveCustomization = async () => {
+    if (guardandoCuenta) return
+    setGuardandoCuenta(true)
+    setCuentaGuardada(false)
     setFalloGuardar(null)
-    const r = await auth.updateProfile({
-      name: customName.trim() || currentProfile?.name,
-      avatar: customAvatar,
-      country: customCountry || undefined,
-      continent: customContinent || undefined,
-    })
-    /* Si no se guardó en la nube NO se cierra la pantalla. Cerrarla era
-       decirle a la persona que quedó listo: se iba tranquila y descubría que
-       su foto no estaba el día que reinstaló la app. */
-    if (!r.ok) { setFalloGuardar(r.mensaje ?? 'No se pudo guardar.'); return }
-    setView('profile')
+    try {
+      const r = await auth.updateProfile({
+        name: customName.trim() || currentProfile?.name,
+        avatar: customAvatar,
+        country: customCountry || undefined,
+        continent: customContinent || undefined,
+      })
+      if (!r.ok) setFalloGuardar(r.mensaje ?? 'No se pudo guardar.')
+      else setCuentaGuardada(true)
+    } catch {
+      setFalloGuardar('No se pudo guardar tu cuenta. Intentá de nuevo.')
+    } finally {
+      setGuardandoCuenta(false)
+    }
   }
 
   // ─── BACK BUTTON ───
@@ -807,6 +821,8 @@ function ContenidoPerfil() {
       }
     }
 
+    const cuentaSinCambios = customName === currentProfile?.name && customAvatar === currentProfile.avatar
+      && customCountry === (currentProfile.country || '') && customContinent === (currentProfile.continent || '')
     const customizeLevelInfo = playerStats ? calculateLevel(playerStats.xp) : null
 
     return (
@@ -822,146 +838,151 @@ function ContenidoPerfil() {
           </div>
           <h2 className="text-lg font-bold text-swu-text">Personalizar Perfil</h2>
         </div>
-        <div className="bg-swu-surface rounded-2xl p-5 border border-swu-border space-y-5">
-          {/* Photo upload */}
-          <div>
-            <p className="text-xs text-swu-muted mb-2">Subir foto de perfil</p>
-            <label className="flex items-center justify-center gap-2 w-full py-3 rounded-xl border-2 border-dashed border-swu-border hover:border-swu-accent/50 bg-swu-bg cursor-pointer transition-colors active:scale-[0.98]">
-              <Camera size={18} className="text-swu-accent-texto" />
-              <span className="text-sm font-medium text-swu-accent-texto">Elegir imagen</span>
-              <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
-            </label>
-            {isPhotoAvatar(customAvatar) && (
-              <button onClick={() => setCustomAvatar('darth-vader')} className="w-full mt-2 text-[11px] text-swu-red-texto text-center">
-                Quitar foto y usar icono
-              </button>
-            )}
-          </div>
-
-          {/* Icon avatars */}
-          <div>
-            <p className="text-xs text-swu-muted mb-2">O elige un icono</p>
-            <div className="grid grid-cols-6 gap-1.5 justify-items-center">
-              {swAvatars.map((a) => (
-                <button key={a.id} onClick={() => setCustomAvatar(a.id)}
-                  className={`w-12 h-12 rounded-xl flex items-center justify-center border-2 transition-all p-0.5 ${customAvatar === a.id ? 'border-swu-accent bg-swu-accent/20 scale-110' : 'border-swu-border bg-swu-bg'}`}>
-                  <img src={urlAvatarSW(a.id)} alt={a.name} className="w-9 h-9 object-contain" />
+        <div className="grid items-start gap-5 lg:grid-cols-2">
+          <fieldset disabled={guardandoCuenta} aria-labelledby="datos-cuenta" className="min-w-0 bg-swu-surface rounded-2xl p-4 border border-swu-border space-y-4">
+            <h3 id="datos-cuenta" className="text-base font-bold text-swu-text">Datos de cuenta</h3>
+            {/* Photo upload */}
+            <div>
+              <p className="text-xs text-swu-muted mb-2">Subir foto de perfil</p>
+              <label className="flex items-center justify-center gap-2 w-full py-3 rounded-xl border-2 border-dashed border-swu-border hover:border-swu-accent/50 bg-swu-bg cursor-pointer transition-colors active:scale-[0.98]">
+                <Camera size={18} className="text-swu-accent-texto" />
+                <span className="text-sm font-medium text-swu-accent-texto">Elegir imagen</span>
+                <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
+              </label>
+              {isPhotoAvatar(customAvatar) && (
+                <button onClick={() => setCustomAvatar('darth-vader')} className="w-full mt-2 text-[11px] text-swu-red-texto text-center">
+                  Quitar foto y usar icono
                 </button>
-              ))}
+              )}
             </div>
-            {customAvatar && !isPhotoAvatar(customAvatar) && (
-              <p className="text-[10px] text-swu-accent-texto text-center mt-1.5 font-mono tracking-wider">
-                {swAvatars.find(a => a.id === customAvatar)?.name || customAvatar}
+
+            {/* Icon avatars */}
+            <div>
+              <p className="text-xs text-swu-muted mb-2">O elige un icono</p>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-1.5 justify-items-center">
+                {swAvatars.map((a) => (
+                  <button key={a.id} onClick={() => setCustomAvatar(a.id)}
+                    aria-pressed={customAvatar === a.id} className={`size-11 rounded-xl flex items-center justify-center border-2 transition-all p-0.5 ${customAvatar === a.id ? 'border-swu-accent bg-swu-accent/20 scale-110' : 'border-swu-border bg-swu-bg'}`}>
+                    <img src={urlAvatarSW(a.id)} alt={a.name} className="w-9 h-9 object-contain" />
+                  </button>
+                ))}
+              </div>
+              {customAvatar && !isPhotoAvatar(customAvatar) && (
+                <p className="text-[10px] text-swu-accent-texto text-center mt-1.5 font-mono tracking-wider">
+                  {swAvatars.find(a => a.id === customAvatar)?.name || customAvatar}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <p className="text-xs text-swu-muted mb-1.5">Nombre</p>
+              <input aria-label="Nombre de cuenta" value={customName} onChange={(e) => setCustomName(e.target.value)} maxLength={30}
+                className="w-full bg-swu-bg border border-swu-border rounded-xl p-3 text-sm text-swu-text outline-none focus:border-swu-accent" />
+            </div>
+
+            {/* Region selector: Continent → Country */}
+            <div>
+              <p className="text-xs text-swu-muted mb-1.5 flex items-center gap-1.5">
+                <Globe size={13} /> Región / Comunidad
+              </p>
+              {/* Continent selector */}
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {CONTINENTS.map((cont) => (
+                  <button
+                    key={cont.id}
+                    onClick={() => {
+                      if (customContinent === cont.id) {
+                        setCustomContinent('')
+                        setCustomCountry('')
+                      } else {
+                        setCustomContinent(cont.id)
+                        setCustomCountry('')
+                      }
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                      customContinent === cont.id
+                        ? 'bg-swu-accent/15 border-swu-accent text-swu-accent-texto'
+                        : 'bg-swu-bg border-swu-border text-swu-muted hover:border-swu-accent/30'
+                    }`}
+                  >
+                    {cont.icon} {cont.name}
+                  </button>
+                ))}
+              </div>
+
+              {/* Country selector (shows when continent is selected) */}
+              {customContinent && (
+                <div className="bg-swu-bg rounded-xl border border-swu-border p-3">
+                  <p className="text-[10px] text-swu-muted mb-2 uppercase tracking-wider">
+                    Seleccione su país
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {CONTINENTS.find(c => c.id === customContinent)?.countries.map((country) => (
+                      <button
+                        key={country.code}
+                        onClick={() => setCustomCountry(country.code)}
+                        className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium border transition-all text-left ${
+                          customCountry === country.code
+                            ? 'bg-swu-accent/15 border-swu-accent text-swu-accent-texto'
+                            : 'bg-swu-surface border-swu-border text-swu-text hover:border-swu-accent/30'
+                        }`}
+                      >
+                        <span className="text-base">{country.flag}</span>
+                        <span className="truncate">{country.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Current selection display */}
+              {customCountry && (
+                <div className="mt-2 flex items-center justify-between bg-swu-accent/5 border border-swu-accent/20 rounded-lg px-3 py-2">
+                  <span className="text-xs text-swu-accent-texto font-medium">
+                    {getCountryByCode(customCountry)?.flag} {getCountryByCode(customCountry)?.name}
+                  </span>
+                  <button
+                    onClick={() => { setCustomCountry(''); setCustomContinent('') }}
+                    className="text-[10px] text-swu-red-texto"
+                  >
+                    Quitar
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {falloGuardar && (
+              <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-400">
+                {falloGuardar}
               </p>
             )}
-          </div>
 
-          <div>
-            <p className="text-xs text-swu-muted mb-1.5">Nombre</p>
-            <input value={customName} onChange={(e) => setCustomName(e.target.value)} maxLength={30}
-              className="w-full bg-swu-bg border border-swu-border rounded-xl p-3 text-sm text-swu-text outline-none focus:border-swu-accent" />
-          </div>
-
-          {/* Lo que ve la comunidad en /u/:id. Guarda por su cuenta porque va
-              a otras columnas y no depende del resto del formulario. */}
-          <div className="pt-1 border-t border-swu-border">
-            <p className="text-xs text-swu-muted mb-2 mt-3">Mi perfil público</p>
-            <PersonalizarPerfil />
-          </div>
-
-          {/* La credencial vive en su propia pantalla: tiene demasiada
-              personalización (tema, emblema, mazo, impresión) para caber acá. */}
-          <button
-            onClick={() => navigate('/credencial')}
-            className="w-full flex items-center justify-between py-3 px-4 rounded-xl border border-swu-border bg-swu-bg hover:border-swu-accent/50 transition-colors active:scale-[0.98]"
-          >
-            <span className="flex items-center gap-2 text-sm font-medium text-swu-accent-texto">
-              <Fingerprint size={16} /> Mi Credencial
-            </span>
-            <ChevronRight size={16} className="text-swu-muted" />
-          </button>
-
-          {/* Region selector: Continent → Country */}
-          <div>
-            <p className="text-xs text-swu-muted mb-1.5 flex items-center gap-1.5">
-              <Globe size={13} /> Región / Comunidad
-            </p>
-            {/* Continent selector */}
-            <div className="flex flex-wrap gap-1.5 mb-2">
-              {CONTINENTS.map((cont) => (
-                <button
-                  key={cont.id}
-                  onClick={() => {
-                    if (customContinent === cont.id) {
-                      setCustomContinent('')
-                      setCustomCountry('')
-                    } else {
-                      setCustomContinent(cont.id)
-                      setCustomCountry('')
-                    }
-                  }}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-all ${
-                    customContinent === cont.id
-                      ? 'bg-swu-accent/15 border-swu-accent text-swu-accent-texto'
-                      : 'bg-swu-bg border-swu-border text-swu-muted hover:border-swu-accent/30'
-                  }`}
-                >
-                  {cont.icon} {cont.name}
-                </button>
-              ))}
-            </div>
-
-            {/* Country selector (shows when continent is selected) */}
-            {customContinent && (
-              <div className="bg-swu-bg rounded-xl border border-swu-border p-3">
-                <p className="text-[10px] text-swu-muted mb-2 uppercase tracking-wider">
-                  Seleccione su país
-                </p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {CONTINENTS.find(c => c.id === customContinent)?.countries.map((country) => (
-                    <button
-                      key={country.code}
-                      onClick={() => setCustomCountry(country.code)}
-                      className={`flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium border transition-all text-left ${
-                        customCountry === country.code
-                          ? 'bg-swu-accent/15 border-swu-accent text-swu-accent-texto'
-                          : 'bg-swu-surface border-swu-border text-swu-text hover:border-swu-accent/30'
-                      }`}
-                    >
-                      <span className="text-base">{country.flag}</span>
-                      <span className="truncate">{country.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
+            {cuentaGuardada && cuentaSinCambios && <p role="status" className="text-sm text-swu-green">Datos de cuenta guardados.</p>}
+            <button onClick={saveCustomization}
+              className="w-full py-3.5 rounded-xl bg-swu-accent text-white font-bold text-base active:scale-[0.98] transition-transform disabled:opacity-60">
+              {guardandoCuenta ? 'Guardando…' : 'Guardar datos de cuenta'}
+            </button>
+          </fieldset>
+          <div className="min-w-0 space-y-4">
+            {supabaseUser && (
+              <section className="rounded-2xl border border-swu-border bg-swu-surface p-4">
+                <h3 className="text-base font-bold text-swu-text">Mi perfil público</h3>
+                <p className="mt-1 mb-4 text-sm text-swu-muted">La portada y el aspecto del planeta se guardan automáticamente. Usá el botón al final para guardar el nombre del planeta, tus aspectos favoritos y la vitrina.</p>
+                <PersonalizarPerfil key={supabaseUser.id} />
+              </section>
             )}
-
-            {/* Current selection display */}
-            {customCountry && (
-              <div className="mt-2 flex items-center justify-between bg-swu-accent/5 border border-swu-accent/20 rounded-lg px-3 py-2">
-                <span className="text-xs text-swu-accent-texto font-medium">
-                  {getCountryByCode(customCountry)?.flag} {getCountryByCode(customCountry)?.name}
-                </span>
-                <button
-                  onClick={() => { setCustomCountry(''); setCustomContinent('') }}
-                  className="text-[10px] text-swu-red-texto"
-                >
-                  Quitar
-                </button>
-              </div>
-            )}
+            {/* La credencial vive en su propia pantalla: tiene demasiada
+                personalización (tema, emblema, mazo, impresión) para caber acá. */}
+            <button
+              onClick={() => navigate('/credencial')}
+              className="w-full flex items-center justify-between py-3 px-4 rounded-xl border border-swu-border bg-swu-bg hover:border-swu-accent/50 transition-colors active:scale-[0.98]"
+            >
+              <span className="flex items-center gap-2 text-sm font-medium text-swu-accent-texto">
+                <Fingerprint size={16} /> Mi Credencial
+              </span>
+              <ChevronRight size={16} className="text-swu-muted" />
+            </button>
           </div>
-
-          {falloGuardar && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[12px] text-red-400">
-              {falloGuardar}
-            </p>
-          )}
-
-          <button onClick={saveCustomization}
-            className="w-full py-3.5 rounded-xl bg-swu-accent text-white font-bold text-base active:scale-[0.98] transition-transform">
-            Guardar Cambios
-          </button>
         </div>
       </div>
     )
@@ -1041,9 +1062,8 @@ function ContenidoPerfil() {
     { icon: History, label: 'Historial de Partidas', to: '/play/saved', count: stats.matches },
     { icon: Trophy, label: 'Mis Torneos', to: supabaseUser ? '/torneos?t=mis-resultados' : '/torneos?t=archivo' },
     { icon: Layers, label: 'Mis Decks', to: '/decks', count: stats.decks },
-    { icon: Heart, label: 'Cartas Favoritas', to: '/cards', count: stats.favorites },
+    { icon: Heart, label: 'Cartas Favoritas', to: '/cards?favoritas=1', count: stats.favorites },
     { icon: BookOpen, label: 'Base de Datos', to: '/cards' },
-    { icon: Star, label: 'Ajustes', to: '/settings' },
   ]
 
   return (
@@ -1123,18 +1143,6 @@ function ContenidoPerfil() {
           Ahora son seis, se suben acertando preguntas y viven al lado del botón
           que los mueve. Ver `features/trivia/PanelAspectos.tsx`. */}
 
-      {/* Achievements */}
-      {playerStats && (
-        <div className="bg-swu-surface rounded-2xl p-4 border border-swu-border">
-          <AchievementGrid unlockedIds={playerStats.unlockedAchievements} achievementDates={playerStats.achievementDates} />
-        </div>
-      )}
-
-      {/* La trivia se mudó a su propia pantalla (/trivia, en Mini Juegos de
-          Inicio): era lo segundo más usado de la app y vivía enterrada acá al
-          fondo. Y de paso su XP pasó a acreditarse de verdad — el callback de
-          esta pantalla hacía setState y el pago se esfumaba al recargar. */}
-
       {/* Action buttons */}
       <div className="grid grid-cols-2 gap-2">
         <button onClick={() => setView('customize')}
@@ -1149,8 +1157,8 @@ function ContenidoPerfil() {
         </button>
       </div>
 
-      {/* Menu */}
-      <div className="space-y-1">
+      <h2 className="text-base font-bold text-swu-text">Mi actividad</h2>
+      <div className="grid gap-2 sm:grid-cols-2">
         {menuItems.map((item) => {
           const Icon = item.icon
           const isHighlight = 'highlight' in item && item.highlight
@@ -1174,20 +1182,29 @@ function ContenidoPerfil() {
           videos. No se dibuja si no jugás ninguna. */}
       {auth.supabaseUser && <MiLigaTarjeta key={auth.supabaseUser.id} />}
 
-      {/* Los torneos de melee: primero el historial si ya está enlazado, y
-          después el campo para enlazarlo o cambiarlo. */}
-      {auth.supabaseUser && melee.usuario && (
+      {/* Achievements */}
+      {playerStats && (
+        <div className="bg-swu-surface rounded-2xl p-4 border border-swu-border">
+          <AchievementGrid unlockedIds={playerStats.unlockedAchievements} achievementDates={playerStats.achievementDates} />
+        </div>
+      )}
+
+      {supabaseUser && melee.usuario && (
         <MeleeRecord usuario={melee.usuario} verificado={melee.verificado} esPropio />
       )}
-      {auth.supabaseUser && <MeleeSetting userId={auth.supabaseUser.id} />}
-
-      {/* Compartir el WhatsApp es opcional y reversible. */}
-      {auth.supabaseUser && <WhatsappSetting userId={auth.supabaseUser.id} />}
-
-      {/* Todo lo que no entra en las 5 pestañas de móvil. En escritorio no se
-          dibuja: el sidebar sigue mostrando las 16 entradas. */}
-      <MoreNav />
-
+      <h2 className="text-base font-bold text-swu-text">Mi cuenta</h2>
+      {supabaseUser && (
+        <details className="rounded-xl border border-swu-border bg-swu-surface px-4 open:pb-4">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-swu-text">Vincular Melee y compartir WhatsApp</summary>
+          <div className="space-y-3">
+            <MeleeSetting userId={supabaseUser.id} />
+            <WhatsappSetting userId={supabaseUser.id} />
+          </div>
+        </details>
+      )}
+      <button onClick={() => navigate('/settings')} className="flex w-full items-center gap-3 rounded-xl border border-swu-border bg-swu-surface px-4 py-3 text-sm font-medium text-swu-text">
+        <Star size={17} aria-hidden /> Ajustes <ChevronRight size={16} className="ml-auto" aria-hidden />
+      </button>
       {/* Logout */}
       <button onClick={async () => { await logout(); setView('select') }}
         className="w-full py-3 rounded-xl bg-swu-red/10 border border-swu-red/30 text-swu-red-texto font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform">
